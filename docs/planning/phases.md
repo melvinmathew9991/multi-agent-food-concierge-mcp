@@ -38,7 +38,7 @@ Every phase ends with something demonstrable. The walking skeleton is live at th
 - **One home per fact.** What shipped → `CHANGELOG.md`, in the PR that ships it. What is planned or decided → this file and the ADRs, in the PR that changes the plan. What is in flight or blocked → issues and milestones. The README carries phase-level status only.
 - **No status-only PRs.** A phase's **Status** paragraph here, and the README status line, are updated when a phase opens or closes, or inside a workstream PR that changes them, never in a PR of their own. They never name a PR's review state ("in review", "open"), which is stale once it merges.
 - **Batch the small stuff.** A change gets its own PR if it changes behaviour, dependencies, data, CI or a decision. Typo and link fixes ride along with the next related PR.
-- Public repo under Apache-2.0 (`LICENSE`; the photos keep their own licences, `NOTICE`), chosen by the owner on 2026-11-06 in place of no licence (#149). Tags: `v0.1.0` (P4 live MCP), `v0.2.0` (P7 live demo), `v0.3.0` (P8 A2A), `v1.0.0` (P10).
+- Public repo under Apache-2.0 (`LICENSE`; the photos keep their own licences, `NOTICE`), chosen by the owner on 2026-11-06 in place of no licence (#149). Tags: `v0.1.0` (P4 MCP server and image, tagged 2026-12-03 before the deploy by the owner's decision, #166), `v0.1.x` (P4 public deploy), `v0.2.0` (P7 live demo), `v0.3.0` (P8 A2A), `v1.0.0` (P10).
 
 ---
 
@@ -457,7 +457,7 @@ Critical path: workstream 3 (the owner's grading). Workstream 4 runs alongside i
 5. Tests: in-memory MCP sessions, schema snapshots, scope-denial tests, error paths. Manual: MCP Inspector, Claude Desktop (`docs/mcp.md`, `examples/claude_desktop_config.json`).
 6. Dockerfile (slim, non-root, models cached at build); GitHub Action deploys to a HF Space on tag. ADR-0002 (MCP-first layering).
 
-**DoD:** Claude Desktop uses the tools locally; the public Space serves `/v1/search` and MCP with scopes enforced; `v0.1.0`. Creating the HF Space needs approval.
+**DoD:** Claude Desktop uses the tools locally; the public Space serves `/v1/search` and MCP with scopes enforced; `v0.1.0` for the server and image (done, #166), and a `v0.1.x` release for the deploy. Creating the HF Space needs approval.
 
 ## Phase 5 — Multi-agent system, memory and guardrails · `feat/p5-*` · L
 **Goal:** a bounded, safe, observable multi-agent system over MCP.

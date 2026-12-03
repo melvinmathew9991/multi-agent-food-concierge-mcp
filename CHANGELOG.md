@@ -4,6 +4,10 @@ Notable changes, grouped by delivery phase (`docs/planning/phases.md`). Format b
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
+The first release: the MCP server (6 tools, 4 resources, 2 prompts), the HTTP server with scoped tokens and rate limits, and a container image tested in CI, built on the catalog, allergen safety, search and model layer of Phases 0–2. Phases 3 and 4 are still open: Phase 3 waits on relevance grades, and the public deploy to a Hugging Face Space will ship as a `v0.1.x` release.
+
 ### Phase 4: MCP server and first deploy (in progress)
 
 #### Fixed
@@ -256,3 +260,6 @@ Models were chosen from a measured profile (ADR-0006) and verified by a live smo
 - Log field values are quoted and escaped, so user text can't inject extra log lines or fields.
 - The third-party CI action is pinned to a commit.
 - `main` is protected by a repository ruleset: no force-push or deletion, and changes go through pull requests with green checks.
+
+[Unreleased]: https://github.com/melvinmathew9991/multi-agent-food-concierge-mcp/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/melvinmathew9991/multi-agent-food-concierge-mcp/releases/tag/v0.1.0

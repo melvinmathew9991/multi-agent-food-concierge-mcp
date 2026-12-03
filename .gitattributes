@@ -5,3 +5,7 @@
 *.webp binary
 *.faiss binary
 *.npy binary
+
+# Generated evaluation outputs: collapsed in GitHub diffs
+eval/results/** linguist-generated=true
+eval/caches/** linguist-generated=true

@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     # BGE's retrieval instruction; fastembed does not add it. Optional for v1.5, so Phase 3 measures both.
     embed_query_prefix: str = "Represent this sentence for searching relevant passages: "
     embed_batch_size: int = Field(default=64, gt=0)
+    # ONNX Runtime threads for the embedder and the reranker. Blank: up to 4, fewer on a smaller machine. Its own
+    # default, one thread per core, made one short query 15x slower on 20 cores (#168): start-up and sync cost more
+    # than the work.
+    model_threads: int | None = Field(default=None, gt=0)
     rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     allow_paid_providers: bool = False
 

@@ -1,9 +1,9 @@
 """Normalisation and consistency checks for catalog rows.
 
-The diet check is deliberately small and conservative. Its job is to catch an authoring mistake
-(ghee in a vegan dish, chicken in a vegetarian one, an egg nobody flagged), not to tag allergens:
-the versioned allergen lexicon does that. A term it misses is caught later by the allergen tests
-against the hand-checked ground truth.
+The diet check catches an authoring mistake (ghee in a vegan dish, chicken in a vegetarian one, an
+egg nobody flagged) from the ingredient words, not to tag allergens: the versioned allergen lexicon
+does that. A word list can't be complete, so the build also checks the declared diet against the
+allergen tags (``allergens.diet_issues``, #169): fish in a vegetarian dish, milk in a vegan one.
 """
 
 from __future__ import annotations
@@ -20,8 +20,12 @@ _MEAT_TERMS = (
     "chicken", "mutton", "lamb", "beef", "pork", "bacon", "ham", "salami", "pepperoni", "sausage",
     "keema", "gosht", "murgh", "fish", "machli", "machhli", "prawn", "shrimp", "jhinga", "crab", "lobster",
     "squid", "octopus", "mussel", "clam", "oyster", "anchovy", "tuna", "salmon", "gelatin", "gelatine",
+    # Added from the 2026-12-04 audit (#169): each passed as vegetarian and vegan before.
+    "duck", "turkey", "quail", "venison", "veal", "rabbit", "goat meat", "lard", "tallow", "suet", "bone broth",
+    "meat stock", "dashi", "bonito", "surimi", "kimchi", "worcestershire", "caesar dressing", "sardine",
+    "mackerel", "pomfret", "rohu", "hilsa", "bombil", "kheema", "carmine", "cochineal", "isinglass",
 )  # fmt: skip
-_EGG_TERMS = ("egg", "anda", "mayonnaise", "mayo", "meringue")
+_EGG_TERMS = ("egg", "anda", "mayonnaise", "mayo", "meringue", "omelette", "omelet", "custard", "aioli", "frittata")
 _DAIRY_TERMS = (
     "milk", "butter", "ghee", "cream", "cheese", "paneer", "curd", "yogurt", "yoghurt", "dahi", "khoya", "khoa",
     "mawa", "malai", "chhena", "buttermilk", "chaas", "lassi", "rabri", "whey",

@@ -55,13 +55,19 @@ class VectorStore(Protocol):
 
 
 class FaissStore:
-    """Exact inner-product search (``IndexIDMap2(IndexFlatIP)``); ids are positions in ``item_ids``."""
+    """Exact inner-product search (``IndexIDMap2(IndexFlatIP)``); ids are positions in ``item_ids``.
+
+    Searches run on one OpenMP thread. A query against a few hundred vectors is microseconds of work, and FAISS's
+    default of one thread per core spent ~170 ms of a 380 ms search starting and syncing threads (#168). The setting
+    is process-wide, so it is made here, where FAISS is first used.
+    """
 
     name = "faiss"
 
     def __init__(self, index: faiss.Index, item_ids: Sequence[str]) -> None:
         if index.ntotal != len(item_ids):
             raise ValueError(f"the FAISS index holds {index.ntotal} vectors for {len(item_ids)} ids")
+        faiss.omp_set_num_threads(1)
         self.index = index
         self._ids = list(item_ids)
         self._positions = {item_id: position for position, item_id in enumerate(self._ids)}

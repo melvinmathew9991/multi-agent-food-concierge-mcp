@@ -166,6 +166,13 @@ def test_stores_reject_mismatched_ids() -> None:
     assert [h.item_id for h in QdrantStore(vectors, ["a", "b", "c"]).search(vectors[1], 1)] == ["b"]
 
 
+def test_faiss_searches_on_one_thread() -> None:
+    # Thread start-up cost more than a search over a few hundred vectors (#168).
+    faiss.omp_set_num_threads(4)
+    FaissStore.build(np.eye(3, dtype=np.float32), ["a", "b", "c"])
+    assert faiss.omp_get_max_threads() == 1
+
+
 def rebuild(store: CatalogStore, embedder: HashingEmbedder, tmp_path: Path) -> Path:
     path = tmp_path / "indexes"
     build_indexes(store, embedder, path, now=lambda: NOW)

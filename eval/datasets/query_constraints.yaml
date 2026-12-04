@@ -6,8 +6,9 @@
 # often real diners' words get through. A held-out set written by someone who hasn't seen the parser comes later.
 #
 # allergens: catalog keys, without the implied ones (wheat implies gluten when scoring).
-# diet: vegan or vegetarian. unsupported: what the note must name.
-version: 1
+# diet: vegan or vegetarian. unsupported: what the note must name. max_price_inr, max_kcal: a cap stated with its unit,
+# read per dish (#172).
+version: 2
 phrasings:
   # Cues read before #142
   - {text: "peanut-free snack", allergens: [peanuts]}
@@ -142,7 +143,7 @@ phrasings:
   - {text: "doughnut"}
   - {text: "eggplant bharta"}
   - {text: "vegetable soup"}
-  - {text: "sugar free dessert"}
+  - {text: "sugar free dessert", unsupported: [sugar]}
   - {text: "something sweet with milk and nuts"}
   - {text: "extra cheese pizza"}
   - {text: "butter chicken with naan"}
@@ -152,12 +153,12 @@ phrasings:
   - {text: "a dessert with cashews and almonds"}
   - {text: "soy chunks curry"}
   - {text: "nutty brownie"}
-  - {text: "nothing too spicy"}
+  - {text: "nothing too spicy", unsupported: [spice level]}
   - {text: "no rush, something light"}
   - {text: "anything but boring"}
   - {text: "skip the starters, mains only"}
   - {text: "hold the spice"}
-  - {text: "no sugar"}
+  - {text: "no sugar", unsupported: [sugar]}
   - {text: "low calorie lunch"}
   - {text: "spicy chicken"}
   - {text: "the best seafood platter"}
@@ -170,3 +171,31 @@ phrasings:
   - {text: "cheap street food"}
   - {text: "something like a dal makhani"}
   - {text: "something with a crunchy topping"}
+
+  # Lists that end in the dish wished for, caps, and what the menu doesn't record (#172, 2026-12-04 audit)
+  - {text: "no dairy, egg curry please", allergens: [milk]}
+  - {text: "no nuts, sesame chikki", allergens: [peanuts, tree_nuts]}
+  - {text: "I can't have shellfish, seafood dinner", allergens: [crustaceans, molluscs]}
+  - {text: "avoid gluten, prawn fried rice", allergens: [gluten]}
+  - {text: "no dairy, eggs or nuts please", allergens: [milk, eggs, peanuts, tree_nuts]}
+  - {text: "no dairy, eggs please", allergens: [milk, eggs]}
+  - {text: "no dairy or egg curry", allergens: [milk, eggs]}
+  - {text: "a cheap lunch under 150 rupees", max_price_inr: 150}
+  - {text: "dinner below ₹300", max_price_inr: 300}
+  - {text: "something under rs. 99", max_price_inr: 99}
+  - {text: "within 1,200 rupees for two", max_price_inr: 1200}
+  - {text: "high protein dinner under 500 kcal", max_kcal: 500}
+  - {text: "less than 300 calories", max_kcal: 300}
+  - {text: "vegan, under ₹200 and below 400 calories", diet: vegan, max_price_inr: 200, max_kcal: 400}
+  - {text: "ready in under 30 minutes"}
+  - {text: "a 500 kcal meal"}
+  - {text: "pescatarian dinner", unsupported: [pescatarian]}
+  - {text: "diabetic friendly dessert", unsupported: [sugar]}
+  - {text: "low sodium soup", unsupported: [salt]}
+  - {text: "keto meal", unsupported: [carbs]}
+  - {text: "low carb dinner", unsupported: [carbs]}
+  - {text: "my kid hates spicy food", unsupported: [spice level]}
+  - {text: "not too spicy please", unsupported: [spice level]}
+  - {text: "mild curry", unsupported: [spice level]}
+  - {text: "something spicy"}
+  - {text: "I am pregnant, what is safe", unsupported: [pregnancy safety]}

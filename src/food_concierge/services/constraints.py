@@ -7,7 +7,9 @@ PRD F4, F7, F8).
   those constraints too (``constraints_in_text``), because embeddings place "peanut-free" next to "peanut": search
   would otherwise rank the very allergen first (audit H1). Only avoidance is read, never a wish ("peanut chikki").
   It is a backstop to the arguments, not the contract (#142, ``read_query``): what the menu doesn't record ("no
-  onion", "halal") is named for the note, and so is an allergen mentioned near a negation but not read.
+  onion", "halal", "pescatarian", "not spicy") is named for the note, and so is an allergen mentioned near a
+  negation but not read. A price or calorie cap with its unit ("under 150 rupees", "below 500 kcal") is read as a
+  per-dish cap, which any whole-meal limit implies (#172).
 - **Merge**: constraints from several turns or diners only tighten: allergens are joined, caps take the lower
   value, the strictest diet wins. Cuisine is a preference, not a safety rule, so the latest one given wins.
 - **Check**: each dish of a proposal against the per-dish rules, and the meal's totals against the meal caps.
@@ -176,6 +178,44 @@ _UNTRACKED_AVOIDED = re.compile(
     re.IGNORECASE,
 )
 _UNTRACKED_REQUIRED = re.compile(r"\b(halal|kosher)\b", re.IGNORECASE)
+# Asked for, but no field records it: named in the note, never applied (#172).
+_UNTRACKED_MENTIONED = {
+    "pescatarian": re.compile(r"\bpesc[ae]tarian\b", re.IGNORECASE),
+    "sugar": re.compile(r"\b(?:diabetic|diabetes|sugar[\s-]*free|low[\s-]+sugar|no\s+(?:added\s+)?sugar)\b", re.I),
+    "salt": re.compile(r"\b(?:low[\s-]+(?:sodium|salt)|salt[\s-]*free|no\s+(?:added\s+)?salt)\b", re.IGNORECASE),
+    "carbs": re.compile(r"\b(?:keto|low[\s-]+carbs?)\b", re.IGNORECASE),
+    "spice level": re.compile(
+        r"\b(?:(?:not|isn'?t|nothing|non|less|least)[\s-]+(?:too\s+|very\s+|that\s+)?spicy|mild|no\s+spice|"
+        r"(?:hates?|can'?t\s+(?:handle|take|eat)|avoid\w*)\s+(?:spicy|spice|chilli|chili|heat))\b",
+        re.IGNORECASE,
+    ),
+    "pregnancy safety": re.compile(r"\bpregnan(?:t|cy)\b", re.IGNORECASE),
+}
+# A list after a cue ends before a term that names the dish wished for: "no dairy, egg curry please" avoids dairy
+# but wants egg (#172). Only after a comma: "no dairy or egg" still avoids both.
+_LAST_AFTER_COMMA = re.compile(rf",\s*(?:{_TERM})$", re.IGNORECASE)
+_DISH_NEXT = re.compile(
+    r"[\s-]+(?:curry|curries|dish|dishes|dinner|lunch|breakfast|brunch|meal|snack|snacks|starter|starters|dessert|"
+    r"desserts|sweet|sweets|cake|chikki|ladoo|laddoo|halwa|bread|naan|roti|paratha|rice|biryani|pulao|sandwich|"
+    r"salad|soup|pizza|pasta|noodles|roll|rolls|wrap|burger|bowl|fry|masala|tikka|kebab|kebabs|platter|thali|"
+    r"drink|shake|smoothie|bhurji|toast|sushi|momos|dosa|idli|korma|gravy|stew|special|combo|feast|"
+    r"fried|grilled|roast|roasted|tandoori|stuffed|steamed|baked)\b",
+    re.IGNORECASE,
+)
+# A cap with its unit, read per dish: a whole-meal limit implies the same cap on each dish, so this only tightens.
+_CAP = r"(?:under|below|less\s+than|max(?:imum)?(?:\s+of)?|at\s+most|up\s*to|within|(?:not|no)\s+(?:more|over)\s+than)"
+_NUMBER = r"(\d{1,6}(?:,\d{3})*)"
+_PRICE_CAP = re.compile(
+    rf"\b{_CAP}\s*(?:(?:₹|rs\.?|inr)\s*{_NUMBER}|{_NUMBER}\s*(?:₹|(?:rupees?|rs|inr|bucks)\b))", re.IGNORECASE
+)
+_KCAL_CAP = re.compile(rf"\b{_CAP}\s*{_NUMBER}\s*(?:kcal|k?cals?|calories|kilocalories)\b", re.IGNORECASE)
+
+
+def _cap(pattern: re.Pattern[str], text: str) -> int | None:
+    values = [int(number.replace(",", "")) for match in pattern.finditer(text) for number in match.groups() if number]
+    return min((value for value in values if value > 0), default=None)
+
+
 JAIN_UNTRACKED = ("onion", "garlic", "root vegetables")
 _NAMED = re.compile(rf"\b(?:{_TERM})\b", re.IGNORECASE)
 _NEGATION = re.compile(
@@ -205,14 +245,18 @@ class QueryReading(BaseModel):
 def read_query(text: str, include_unverified: bool = False) -> QueryReading:
     """The constraints a request states in words, and what it states that can't be applied.
 
-    Read: allergens it avoids, a vegan or vegetarian diet ("no meat" is vegetarian; "not vegan" is no diet), and
-    Jain (vegetarian without eggs). ``include_unverified`` is carried through, so merging these with the caller's
-    own constraints keeps a confirmation the diner already gave.
+    Read: allergens it avoids, a vegan or vegetarian diet ("no meat" is vegetarian; "not vegan" is no diet), Jain
+    (vegetarian without eggs), and a price or calorie cap stated with its unit. ``include_unverified`` is carried
+    through, so merging these with the caller's own constraints keeps a confirmation the diner already gave.
     """
     allergens: set[Allergen] = set()
-    for match in _AVOIDED.finditer(_NOT_ALLERGIC.sub(" ", text)):
+    scanned = _NOT_ALLERGIC.sub(" ", text)
+    for match in _AVOIDED.finditer(scanned):
         listed = next(group for group in match.groups() if group)
-        for term in _SPLIT_TERMS.split(listed):
+        terms = _SPLIT_TERMS.split(listed)
+        if match.group("listed") and _LAST_AFTER_COMMA.search(listed) and _DISH_NEXT.match(scanned, match.end()):
+            terms = terms[:-1]  # the dish wished for, not one more thing to avoid
+        for term in terms:
             allergens |= USER_TERMS.get(_term(term), frozenset())
     jain = bool(_JAIN.search(text))
     diet_text = _NOT_A_DIET.sub(" ", text)
@@ -230,6 +274,7 @@ def read_query(text: str, include_unverified: bool = False) -> QueryReading:
         for word in _SPLIT_TERMS.split(match.group("listed") or match.group("suffixed")):
             untracked |= {name: None for name, pattern in _UNTRACKED.items() if re.fullmatch(pattern, word, re.I)}
     untracked |= dict.fromkeys(match.lower() for match in _UNTRACKED_REQUIRED.findall(text))
+    untracked |= dict.fromkeys(name for name, pattern in _UNTRACKED_MENTIONED.items() if pattern.search(text))
     excluded = with_implied(frozenset(allergens))
     named = frozenset().union(*(USER_TERMS[_term(word)] for word in _NAMED.findall(text)))
     return QueryReading(
@@ -237,6 +282,8 @@ def read_query(text: str, include_unverified: bool = False) -> QueryReading:
             diet=diet,
             eggless=Allergen.EGGS in allergens,
             exclude_allergens=excluded,
+            max_kcal=_cap(_KCAL_CAP, text),
+            max_price_inr=_cap(_PRICE_CAP, text),
             include_unverified=include_unverified,
         ),
         untracked=tuple(untracked),
@@ -250,10 +297,14 @@ def constraints_in_text(text: str, include_unverified: bool = False) -> Constrai
 
 
 def describe(constraints: Constraints) -> str:
-    """The per-dish rules in words, for a note: "vegan, no peanuts or tree nuts"."""
+    """The per-dish rules in words, for a note: "vegan, no peanuts or tree nuts, up to ₹150 a dish"."""
     parts = [constraints.diet.value.replace("_", " ")] if constraints.diet else []
     if constraints.excluded:
         parts.append("no " + " or ".join(sorted(a.value.replace("_", " ") for a in constraints.excluded)))
+    if constraints.max_price_inr is not None:
+        parts.append(f"up to ₹{constraints.max_price_inr} a dish")
+    if constraints.max_kcal is not None:
+        parts.append(f"up to {constraints.max_kcal} kcal a serving")
     return ", ".join(parts)
 
 

@@ -4,6 +4,9 @@ Notable changes, grouped by delivery phase (`docs/planning/phases.md`). Format b
 
 ## [Unreleased]
 
+#### Fixed
+- Search is about 19 times faster (#168). FAISS and ONNX Runtime each started one thread per core for a single short query, and contended with each other: on 20 cores one `SearchService.search` took 383 ms at the median, 171 ms of it in a flat search over 150 vectors that takes 0.14 ms on one thread. FAISS now searches on one thread, and the embedder and reranker use `MODEL_THREADS` (new; blank means up to 4, fewer on a smaller machine). The same search now takes 20 ms (embed 16 ms, search 0.13 ms). Rankings are unchanged.
+
 ## [0.1.0] - 2026-12-03
 
 The first release: the MCP server (6 tools, 4 resources, 2 prompts), the HTTP server with scoped tokens and rate limits, and a container image tested in CI, built on the catalog, allergen safety, search and model layer of Phases 0–2. Phases 3 and 4 are still open: Phase 3 waits on relevance grades, and the public deploy to a Hugging Face Space will ship as a `v0.1.x` release.

@@ -251,16 +251,31 @@ def test_model_loads_into_the_cache_outside_the_repo(settings: Settings) -> None
     seen: dict[str, Any] = {}
 
     class Recorder:
-        def __init__(self, model_name: str, cache_dir: str) -> None:
-            seen.update(model_name=model_name, cache_dir=cache_dir)
+        def __init__(self, model_name: str, cache_dir: str, threads: int) -> None:
+            seen.update(model_name=model_name, cache_dir=cache_dir, threads=threads)
 
     embeddings._load(Recorder, "some/model", settings)
 
-    assert seen == {"model_name": "some/model", "cache_dir": str(settings.model_cache_dir / "fastembed")}
+    assert seen == {
+        "model_name": "some/model",
+        "cache_dir": str(settings.model_cache_dir / "fastembed"),
+        "threads": embeddings.model_threads(settings),
+    }
+
+
+def test_model_threads_default_to_a_few_and_follow_the_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    # One thread per core made one short query 15x slower on 20 cores (#168).
+    monkeypatch.setattr("os.cpu_count", lambda: 20)
+    assert embeddings.model_threads(Settings(_env_file=None)) == embeddings.MAX_DEFAULT_THREADS
+    monkeypatch.setattr("os.cpu_count", lambda: 2)
+    assert embeddings.model_threads(Settings(_env_file=None)) == 2
+    monkeypatch.setattr("os.cpu_count", lambda: None)
+    assert embeddings.model_threads(Settings(_env_file=None)) == 1
+    assert embeddings.model_threads(Settings(_env_file=None, model_threads=8)) == 8
 
 
 def test_load_failure_is_not_ready(settings: Settings) -> None:
-    def broken(model_name: str, cache_dir: str) -> None:
+    def broken(model_name: str, cache_dir: str, threads: int) -> None:
         raise OSError("download failed")
 
     with pytest.raises(errors.NotReadyError, match="could not be loaded") as caught:
@@ -273,7 +288,7 @@ def test_default_loader_uses_fastembed(monkeypatch: pytest.MonkeyPatch, settings
 
     calls: list[str] = []
 
-    def text_embedding(name: str, cache_dir: str) -> str:
+    def text_embedding(name: str, cache_dir: str, threads: int) -> str:
         calls.append(name)
         return "model"
 

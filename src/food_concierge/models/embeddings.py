@@ -15,6 +15,7 @@ as "unknown".
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -226,11 +227,19 @@ def _load_text_embedding(settings: Settings) -> Any:
     return _load(TextEmbedding, settings.embed_model, settings)
 
 
+MAX_DEFAULT_THREADS = 4
+
+
+def model_threads(settings: Settings) -> int:
+    """ONNX Runtime threads per model: the setting, else up to ``MAX_DEFAULT_THREADS`` (#168)."""
+    return settings.model_threads or min(MAX_DEFAULT_THREADS, os.cpu_count() or 1)
+
+
 def _load(model_cls: Any, model_name: str, settings: Settings) -> Any:
     # Imported lazily: loading ONNX Runtime is slow, and tests with fakes never need it.
     cache_dir = settings.model_cache_dir / "fastembed"
     try:
-        return model_cls(model_name, cache_dir=str(cache_dir))
+        return model_cls(model_name, cache_dir=str(cache_dir), threads=model_threads(settings))
     except Exception as exc:
         raise NotReadyError(f"Model '{model_name}' could not be loaded.") from exc
 

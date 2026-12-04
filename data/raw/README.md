@@ -22,7 +22,7 @@ The original files are not committed. Their WebP thumbnails, at most 480 px and 
 ## `menu.csv` columns
 
 - **Lists** (`ingredients`, allergen columns) are separated by `;`.
-- **`diet`:** `vegan`, `vegetarian` (lacto-ovo: may contain milk and eggs) or `non_vegetarian`.
+- **`diet`:** `vegan`, `vegetarian` (lacto-ovo: may contain milk and eggs) or `non_vegetarian`. Checked against the ingredients and the allergen tags: fish or shellfish in a vegetarian dish, or milk or eggs in a vegan one, fails the build (#169).
 - **`contains_egg`:** `yes` or `no`. It drives the `eggless` filter, and is `yes` for hidden egg too (mayonnaise, Caesar dressing, tartare sauce).
 - **`serves`:** a number of people (`2`) or a range (`1-2`).
 - **`price_inr`:** whole rupees.

@@ -35,7 +35,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 from food_concierge.config import get_settings
 from food_concierge.errors import CatalogIssue, ConfigError
 from food_concierge.ingestion.schemas import MenuItem
-from food_concierge.ingestion.taxonomy import Allergen, with_implied
+from food_concierge.ingestion.taxonomy import Allergen, Diet, with_implied
 
 LEXICON_PATH = Path("lexicon") / "allergens.yaml"  # under Settings.data_dir
 
@@ -252,6 +252,34 @@ def unresolved_issues(items: Iterable[MenuItem], lexicon: Lexicon) -> list[Catal
         for ingredient in item.ingredients
         if (words := lexicon.unresolved(ingredient))
     ]
+
+
+# Allergens a declared diet rules out: a "contains" tag for one of them means the diet label is wrong.
+_ANIMAL = frozenset({Allergen.FISH, Allergen.CRUSTACEANS, Allergen.MOLLUSCS})
+_RULED_OUT = {
+    Diet.VEGETARIAN: _ANIMAL,
+    Diet.VEGAN: _ANIMAL | {Allergen.MILK, Allergen.EGGS},
+    Diet.NON_VEGETARIAN: frozenset(),
+}
+
+
+def diet_issues(items: Iterable[MenuItem], tags: Mapping[str, DishAllergens]) -> list[CatalogIssue]:
+    """One issue per dish whose declared diet or egg flag its own ``contains`` tags contradict (#169).
+
+    Search filters diet on the declared label alone, and the ingredient check behind it (``normalize``) is a word
+    list, so "dashi" or "custard" could pass. The lexicon is closed-world, so its tags are the second opinion.
+    Photo-only tags (``may_contain``) prove nothing and aren't checked.
+    """
+    issues = []
+    for item in items:
+        contains = tags[item.item_id].contains
+        problems = []
+        if wrong := sorted(contains & _RULED_OUT[item.diet]):
+            problems.append(f"is {item.diet.value} but contains {', '.join(a.value.replace('_', ' ') for a in wrong)}")
+        if item.eggless and Allergen.EGGS in contains:
+            problems.append("is marked contains_egg no but contains eggs")
+        issues += [CatalogIssue("menu.csv", None, "diet", f"{item.item_id} {problem}") for problem in problems]
+    return issues
 
 
 @dataclass(frozen=True)

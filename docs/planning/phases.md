@@ -124,7 +124,7 @@ Decisions (2026-10-06):
      - cuisine vs category;
      - `serves` becomes min/max;
      - the Atwater check.
-   - **Rejections:** a dish whose diet contradicts its ingredients (an egg in a vegan dish) is an ingestion error, not a warning.
+   - **Rejections:** a dish whose diet contradicts its ingredients (an egg in a vegan dish) is an ingestion error, not a warning. Since #169 the build also rejects a diet its own allergen tags contradict (fish in a vegetarian dish, milk in a vegan one), since a word list is never complete.
 4. **Allergens (`ingestion/allergens.py`, A1, A2, A12).**
    - **Taxonomy:** EU-14 ∪ US Big-9 as 15 keys: `gluten`, `wheat`, `crustaceans`, `molluscs`, `fish`, `eggs`, `milk`, `peanuts`, `tree_nuts`, `soy`, `sesame`, `mustard`, `celery`, `lupin`, `sulphites`. User terms map onto them: "shellfish" → crustaceans + molluscs, "dairy"/"lactose" → milk, "coeliac"/"celiac" → gluten.
    - **Three sources, each tag stored with source and level:**

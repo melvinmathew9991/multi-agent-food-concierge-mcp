@@ -84,6 +84,16 @@ def test_parse_serves_rejects_other_shapes(text: str) -> None:
         (Diet.VEGAN, False, ("noodles", "fish sauce"), "vegan dish lists meat or fish: fish sauce"),
         (Diet.VEGETARIAN, False, ("bread", "eggs"), "lists egg but contains_egg is no: eggs"),
         (Diet.NON_VEGETARIAN, False, ("mutton", "mayonnaise"), "lists egg but contains_egg is no: mayonnaise"),
+        # Passed before #169.
+        (Diet.VEGETARIAN, False, ("rice", "duck"), "vegetarian dish lists meat or fish: duck"),
+        (Diet.VEGETARIAN, False, ("dough", "lard"), "vegetarian dish lists meat or fish: lard"),
+        (Diet.VEGAN, False, ("miso", "dashi"), "vegan dish lists meat or fish: dashi"),
+        (Diet.VEGETARIAN, False, ("rice", "kimchi"), "vegetarian dish lists meat or fish: kimchi"),
+        (Diet.VEGETARIAN, False, ("Worcestershire sauce",), "vegetarian dish lists meat or fish: Worcestershire sauce"),
+        (Diet.VEGETARIAN, False, ("lettuce", "caesar dressing"), "vegetarian dish lists meat or fish: caesar dressing"),
+        (Diet.VEGETARIAN, False, ("goat meat",), "vegetarian dish lists meat or fish: goat meat"),
+        (Diet.VEGETARIAN, False, ("custard",), "lists egg but contains_egg is no: custard"),
+        (Diet.VEGETARIAN, False, ("bread", "omelette"), "lists egg but contains_egg is no: omelette"),
     ],
 )
 def test_diet_contradictions_are_found(diet: Diet, egg: bool, ingredients: tuple[str, ...], problem: str) -> None:
@@ -96,6 +106,8 @@ def test_diet_contradictions_are_found(diet: Diet, egg: bool, ingredients: tuple
         (Diet.VEGAN, False, ("coconut milk", "peanut butter", "cocoa butter", "eggplant", "soy yogurt")),
         (Diet.VEGAN, False, ("vegan mayonnaise", "dairy-free cheese", "butternut squash", "chickpeas")),
         (Diet.VEGETARIAN, False, ("eggless sponge", "goat cheese", "honeydew melon", "graham crackers")),
+        (Diet.VEGETARIAN, False, ("eggless custard", "turkish delight")),
+        (Diet.VEGAN, False, ("vegan kimchi", "vegetable stock")),
         (Diet.VEGETARIAN, True, ("paneer", "egg")),
         (Diet.NON_VEGETARIAN, True, ("chicken", "egg", "ghee")),
     ],

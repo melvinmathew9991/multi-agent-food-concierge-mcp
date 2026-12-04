@@ -18,6 +18,7 @@ from food_concierge.ingestion.allergens import (
     Lexicon,
     Source,
     build_lexicon,
+    diet_issues,
     evaluate,
     load_lexicon,
     tag_item,
@@ -164,9 +165,56 @@ def test_an_unknown_ingredient_makes_the_dish_unverified(lexicon: Lexicon) -> No
     )
 
 
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({"diet": "vegetarian", "label_allergens": "fish"}, "t1 is vegetarian but contains fish"),
+        ({"diet": "vegetarian", "ingredients": ("rice", "prawn")}, None),  # the word list stops it first
+        (
+            {"diet": "vegan", "label_allergens": "milk; shellfish"},
+            "t1 is vegan but contains crustaceans, milk, molluscs",
+        ),
+        ({"diet": "vegan", "label_allergens": "eggs"}, "t1 is vegan but contains eggs"),
+        ({"diet": "vegetarian", "label_allergens": "eggs"}, "t1 is marked contains_egg no but contains eggs"),
+    ],
+)
+def test_tags_that_contradict_the_diet_are_issues(
+    lexicon: Lexicon, changes: dict[str, Any], problem: str | None
+) -> None:
+    # Search trusts the declared diet, so the closed-world tags check it (#169).
+    if problem is None:
+        with pytest.raises(ValueError, match="lists meat or fish"):
+            item(**changes)
+        return
+    dish = item(**changes)
+    issues = diet_issues([dish], {dish.item_id: tag_item(dish, lexicon)})
+    assert problem in [issue.message for issue in issues]
+    assert all(str(issue).startswith("menu.csv diet: ") for issue in issues)
+
+
+def test_consistent_diets_and_photo_only_tags_are_not_issues(lexicon: Lexicon) -> None:
+    dishes = [
+        item(diet="non_vegetarian", contains_egg=True, label_allergens="fish; milk; eggs"),
+        item(item_id="t2", diet="vegetarian", contains_egg=True, ingredients=("paneer", "egg")),
+        item(item_id="t3", diet="vegan", ingredients=("rice", "coconut milk")),
+    ]
+    tags = {dish.item_id: tag_item(dish, lexicon) for dish in dishes}
+    # A photo shows, it doesn't prove: "may_contain" never contradicts a label.
+    photo = item(item_id="t4", diet="vegan")
+    tags["t4"] = tag_item(photo, lexicon, "Rice topped with prawns and a fried egg.")
+    assert tags["t4"].may_contain
+    assert diet_issues([*dishes, photo], tags) == []
+
+
 @pytest.mark.parametrize("raw_dir", [REPO_ROOT / "data" / "raw", FIXTURE], ids=["catalog", "fixture"])
 def test_every_catalog_ingredient_is_resolved(lexicon: Lexicon, raw_dir: Path) -> None:
     assert unresolved_issues(load_catalog(raw_dir).catalog.items, lexicon) == []
+
+
+@pytest.mark.parametrize("raw_dir", [REPO_ROOT / "data" / "raw", FIXTURE], ids=["catalog", "fixture"])
+def test_every_catalog_diet_matches_its_tags(lexicon: Lexicon, raw_dir: Path) -> None:
+    items = load_catalog(raw_dir).catalog.items
+    assert diet_issues(items, {dish.item_id: tag_item(dish, lexicon) for dish in items}) == []
 
 
 @pytest.mark.parametrize(

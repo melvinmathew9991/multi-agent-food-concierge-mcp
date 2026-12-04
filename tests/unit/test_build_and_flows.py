@@ -110,6 +110,19 @@ def test_an_ingredient_the_lexicon_does_not_know_fails_the_build(data_dir: Path)
     assert not (data_dir / "processed" / "catalog.db").exists()
 
 
+def test_tags_that_contradict_the_diet_fail_the_build(data_dir: Path) -> None:
+    # Diet fails closed (#169): the restaurant declares milk in a dish listed as vegan.
+    menu = data_dir / "raw" / "menu.csv"
+    menu.write_text(menu.read_text(encoding="utf-8").replace(",2210,mustard,", ",2210,mustard; milk,"), "utf-8")
+
+    with pytest.raises(CatalogValidationError) as raised:
+        build_catalog(Settings())
+
+    [issue] = raised.value.issues
+    assert str(issue) == "menu.csv diet: fx005 is vegan but contains milk"
+    assert not (data_dir / "processed" / "catalog.db").exists()
+
+
 @pytest.fixture(scope="module")
 def prefect_harness() -> Iterator[None]:
     with prefect_test_harness():

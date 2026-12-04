@@ -4,6 +4,9 @@ Notable changes, grouped by delivery phase (`docs/planning/phases.md`). Format b
 
 ## [Unreleased]
 
+#### Fixed
+- A dish's declared diet is checked against its allergen tags (#169). Search filters diet on the menu's label, and the check behind the label was a fixed list of about 30 meat and egg words, so `duck`, `turkey`, `lard`, `tallow`, `bone broth`, `dashi`, `kimchi`, `worcestershire sauce` or `caesar dressing` passed in a vegetarian or vegan dish, and `custard`, `aioli` or `omelette` in an eggless one. The list now has these and more (poultry and game, stock, fish names, carmine). Since a word list is never complete, the build also fails when a dish's own `contains` tags contradict its diet: fish, crustaceans or molluscs in a vegetarian or vegan dish, milk or eggs in a vegan one, eggs in one marked `contains_egg: no`. The allergen lexicon is closed-world (#139), so its tags are a second opinion that can't silently miss a word. Photo-only tags aren't checked, since a photo doesn't prove. Today's catalog has no contradiction and builds unchanged.
+
 ## [0.1.0] - 2026-12-03
 
 The first release: the MCP server (6 tools, 4 resources, 2 prompts), the HTTP server with scoped tokens and rate limits, and a container image tested in CI, built on the catalog, allergen safety, search and model layer of Phases 0–2. Phases 3 and 4 are still open: Phase 3 waits on relevance grades, and the public deploy to a Hugging Face Space will ship as a `v0.1.x` release.

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from food_concierge.config import Settings
 from food_concierge.errors import CatalogValidationError, NotReadyError
-from food_concierge.ingestion.allergens import LEXICON_PATH, load_lexicon, tag_item, unresolved_issues
+from food_concierge.ingestion.allergens import LEXICON_PATH, diet_issues, load_lexicon, tag_item, unresolved_issues
 from food_concierge.ingestion.descriptions import DESCRIPTIONS_FILE, Variant, read_descriptions, vision_texts
 from food_concierge.ingestion.loader import ATTRIBUTIONS_FILE, MENU_FILE, RESTAURANTS_FILE, load_catalog
 from food_concierge.models.embeddings import Embedder
@@ -82,6 +82,9 @@ def build_catalog(settings: Settings, *, force: bool = False) -> StepResult:
     vision = vision_texts(loaded.catalog.photos, cache)
     seen = {(photo.sha256, variant) for photo in loaded.catalog.photos for variant in Variant}
     tags = {item.item_id: tag_item(item, lexicon, vision.get(item.item_id)) for item in loaded.catalog.items}
+    # Diet fails closed too (#169): search trusts the declared diet, so tags that contradict it stop the build.
+    if issues := diet_issues(loaded.catalog.items, tags):
+        raise CatalogValidationError(issues)
     build_catalog_db(
         loaded.catalog,
         tags,

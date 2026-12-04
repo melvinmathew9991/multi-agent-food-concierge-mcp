@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "multi-agent-food-concierge-mcp"
 dynamic = ["version"]
-description = "Agentic multimodal menu concierge: LangGraph agent, MCP tools, hard dietary constraints, Langfuse LLMOps, zero-cost stack."
+description = "MCP server for constraint-safe dish search: hard diet and allergen filters, evaluated retrieval, Langfuse tracing, zero-cost stack; a LangGraph agent is on the roadmap."
 readme = "README.md"
 requires-python = ">=3.11"
 # Runtime dependencies for the API service (docs/planning/engineering-rules.md §1).

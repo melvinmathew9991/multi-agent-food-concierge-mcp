@@ -164,6 +164,8 @@ def _random_arguments(rng: random.Random) -> dict[str, Any]:
         ("nothing with nuts please, a sweet", {"exclude_allergens": ["nuts"]}, "no peanuts or tree nuts"),
         ("hold the peanuts, something crunchy", {"exclude_allergens": ["peanuts"]}, "no peanuts"),
         ("no meat please", {"diet": "vegetarian"}, "vegetarian"),
+        ("a lunch under 400 rupees", {"max_price_inr": 400}, "up to ₹400 a dish"),
+        ("vegan, below 600 kcal", {"diet": "vegan", "max_kcal": 600}, "vegan, up to 600 kcal a serving"),
     ],
 )
 async def test_constraints_stated_only_in_the_query_are_applied_and_named(
@@ -190,6 +192,10 @@ async def test_arguments_and_words_combine_and_nothing_is_noted_when_the_words_a
     assert already["note"] is None
     assert plain["note"] is None
     assert both["note"] == "Also applied from the query: no milk."
+    _, tighter = await call(server, "search_dishes", {"query": "under 300 rupees", "max_price_inr": 500, "k": 3})
+    _, looser = await call(server, "search_dishes", {"query": "under 900 rupees", "max_price_inr": 500, "k": 3})
+    assert tighter["note"] == "Also applied from the query: up to ₹300 a dish."
+    assert looser["note"] is None  # the caller's lower cap stands
     assert none_left == {"dishes": [], "weak_match": False, "note": f"Also applied from the query: vegan. {NO_MATCH}"}
 
 

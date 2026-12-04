@@ -32,6 +32,10 @@ def test_every_phrasing_reads_as_written() -> None:
         (Phrasing(text="hello", unsupported=("onion",)), True, False),
         (Phrasing(text="no milk"), False, True),
         (Phrasing(text="vegan curry"), False, True),
+        (Phrasing(text="under 150 rupees", max_price_inr=150), False, False),
+        (Phrasing(text="something cheap", max_price_inr=150), True, False),
+        (Phrasing(text="under 500 kcal"), False, True),
+        (Phrasing(text="under 400 kcal", max_kcal=500), True, True),
     ],
 )
 def test_misses_and_over_reads_are_counted(phrasing: Phrasing, missed: bool, over: bool) -> None:

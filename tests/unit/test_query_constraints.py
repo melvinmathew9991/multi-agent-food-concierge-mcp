@@ -98,6 +98,15 @@ def test_wishes_and_unrelated_words_add_nothing(text: str) -> None:
         ("Kosher meal, no bacon", ("pork", "kosher")),
         ("jain thali", ("onion", "garlic", "root vegetables")),
         ("onion bhaji", ()),
+        # #172: asked for, but no field records it.
+        ("pescatarian dinner", ("pescatarian",)),
+        ("diabetic friendly, no added sugar", ("sugar",)),
+        ("low-salt soup", ("salt",)),
+        ("keto or low carb", ("carbs",)),
+        ("my kid hates spicy food", ("spice level",)),
+        ("can't handle heat", ("spice level",)),
+        ("something spicy", ()),
+        ("pregnant, is this safe", ("pregnancy safety",)),
     ],
 )
 def test_what_the_menu_does_not_record_is_named_not_applied(text: str, untracked: tuple[str, ...]) -> None:
@@ -129,6 +138,46 @@ def test_constraints_are_described_in_words() -> None:
     assert describe(Constraints(diet=Diet.VEGAN, exclude_allergens=NUTS)) == "vegan, no peanuts or tree nuts"
     assert describe(Constraints(eggless=True)) == "no eggs"
     assert describe(Constraints()) == ""
+    caps = Constraints(diet=Diet.VEGAN, max_price_inr=200, max_kcal=400)
+    assert describe(caps) == "vegan, up to ₹200 a dish, up to 400 kcal a serving"
+
+
+@pytest.mark.parametrize(
+    ("text", "allergens", "unread"),
+    [
+        ("no dairy, egg curry please", {A.MILK}, {A.EGGS}),
+        ("no nuts, sesame chikki", NUTS, {A.SESAME}),
+        ("avoid gluten, prawn fried rice", {A.GLUTEN}, {A.CRUSTACEANS}),
+        ("no dairy, eggs please", {A.MILK, A.EGGS}, set()),  # no dish named: still avoided
+        ("no dairy or egg curry", {A.MILK, A.EGGS}, set()),  # only a comma ends the list
+    ],
+)
+def test_a_list_ends_before_the_dish_wished_for(text: str, allergens: set[Allergen], unread: set[Allergen]) -> None:
+    # 2026-12-04 audit (#172): the comma read as "the list goes on", so the dish's own allergen was excluded too.
+    reading = read_query(text)
+    assert reading.constraints.excluded == allergens
+    assert reading.unread == unread  # the note asks the client to pass it if the diner does avoid it
+
+
+@pytest.mark.parametrize(
+    ("text", "price", "kcal"),
+    [
+        ("a cheap lunch under 150 rupees", 150, None),
+        ("below ₹300", 300, None),
+        ("under rs. 99", 99, None),
+        ("max 250 INR", 250, None),
+        ("within 1,200 rupees for two", 1200, None),
+        ("under 500 kcal", None, 500),
+        ("less than 300 calories, no more than 250 rupees", 250, 300),
+        ("under 400 kcal or under 350 kcal", None, 350),  # the lowest
+        ("ready in under 30 minutes", None, None),  # no unit, no cap
+        ("a 500 kcal meal", None, None),  # a number without "under"
+        ("under 0 rupees", None, None),
+    ],
+)
+def test_caps_with_their_unit_are_read_per_dish(text: str, price: int | None, kcal: int | None) -> None:
+    constraints = read_query(text).constraints
+    assert (constraints.max_price_inr, constraints.max_kcal) == (price, kcal)
 
 
 @pytest.mark.parametrize(

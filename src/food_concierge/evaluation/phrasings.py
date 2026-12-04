@@ -1,9 +1,10 @@
 """How the query reader reads diners' phrasings (#142), from ``eval/datasets/query_constraints.yaml``.
 
-Each phrasing lists what its words should add to a search: the allergens avoided, the diet, and what is avoided or
-required that the menu doesn't record. Recall is over expected allergens (with the implied ones, so "wheat" also
-expects gluten), like the tagger gate's; an over-read is anything read that wasn't expected, a wish taken as
-avoidance or "not vegan" taken as vegan. The set was drafted alongside the reader, so it is in-sample.
+Each phrasing lists what its words should add to a search: the allergens avoided, the diet, a price or calorie cap
+(#172), and what is avoided or required that the menu doesn't record. Recall is over expected allergens (with the
+implied ones, so "wheat" also expects gluten), like the tagger gate's; an over-read is anything read that wasn't
+expected, a wish taken as avoidance, "not vegan" taken as vegan, or a cap no one stated. The set was drafted
+alongside the reader, so it is in-sample.
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ class Phrasing(BaseModel):
     allergens: frozenset[Allergen] = frozenset()
     diet: Diet | None = None
     unsupported: tuple[str, ...] = ()
+    max_price_inr: int | None = Field(default=None, gt=0)
+    max_kcal: int | None = Field(default=None, gt=0)
 
 
 class PhrasingSet(BaseModel):
@@ -64,13 +67,23 @@ def score_phrasings(phrasings: Sequence[Phrasing]) -> PhrasingReport:
         read_total += len(expected & read)
         diet = reading.constraints.diet
         untracked = set(reading.untracked)
+        caps = [
+            (phrasing.max_price_inr, reading.constraints.max_price_inr),
+            (phrasing.max_kcal, reading.constraints.max_kcal),
+        ]
         if (
             expected - read
             or (phrasing.diet is not None and diet != phrasing.diet)
             or set(phrasing.unsupported) - untracked
+            or any(want is not None and got != want for want, got in caps)
         ):
             missed.append(phrasing.text)
-        if read - expected or (diet is not None and diet != phrasing.diet) or untracked - set(phrasing.unsupported):
+        if (
+            read - expected
+            or (diet is not None and diet != phrasing.diet)
+            or untracked - set(phrasing.unsupported)
+            or any(got is not None and got != want for want, got in caps)
+        ):
             over.append(phrasing.text)
     return PhrasingReport(len(phrasings), expected_total, read_total, tuple(missed), tuple(over))
 

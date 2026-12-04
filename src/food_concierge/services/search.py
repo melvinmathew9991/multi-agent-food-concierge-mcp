@@ -95,6 +95,8 @@ class SearchService:
             added = Constraints(
                 diet=tightened.diet if tightened.diet != constraints.diet else None,
                 exclude_allergens=tightened.excluded - constraints.excluded,
+                max_kcal=tightened.max_kcal if tightened.max_kcal != constraints.max_kcal else None,
+                max_price_inr=tightened.max_price_inr if tightened.max_price_inr != constraints.max_price_inr else None,
             )
             if describe(added):
                 notes.append(f"Also applied from the query: {describe(added)}.")

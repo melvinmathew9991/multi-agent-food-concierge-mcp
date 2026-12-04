@@ -4,6 +4,9 @@ Notable changes, grouped by delivery phase (`docs/planning/phases.md`). Format b
 
 ## [Unreleased]
 
+#### Fixed
+- The query reader stops a list at the dish wished for, reads price and calorie caps, and names more of what the menu doesn't record (#172). After a cue, a comma read as "the list goes on", so "no dairy, egg curry please" excluded eggs too, "no nuts, sesame chikki" sesame, and "I can't have shellfish, seafood dinner" fish. A list now ends before a term that follows a comma and names a dish ("egg curry", "prawn fried rice"); the note says the query mentions that allergen, so a client can still pass it. "No dairy, eggs please" and "no dairy or egg curry" still avoid both. A cap stated with its unit ("under 150 rupees", "below ₹300", "less than 300 calories") is applied per dish, which a whole-meal limit implies, and named in the note; a number without a unit ("under 30 minutes") is not. Pescatarian, sugar (diabetic), salt, carbs (keto), spice level ("not spicy", "mild") and pregnancy are named as things the menu doesn't record, instead of being silently ranked. The phrasing set (`eval/datasets/query_constraints.yaml`, version 2) has 26 more cases and now scores caps: 178 phrasings, allergen recall 119 of 119, none over-read. Still in-sample. The 62 retrieval queries read exactly as before, so rankings and the committed results are unchanged.
+
 ## [0.1.0] - 2026-12-03
 
 The first release: the MCP server (6 tools, 4 resources, 2 prompts), the HTTP server with scoped tokens and rate limits, and a container image tested in CI, built on the catalog, allergen safety, search and model layer of Phases 0–2. Phases 3 and 4 are still open: Phase 3 waits on relevance grades, and the public deploy to a Hugging Face Space will ship as a `v0.1.x` release.

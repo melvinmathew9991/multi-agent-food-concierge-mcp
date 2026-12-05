@@ -71,7 +71,7 @@ class SearchService:
         self._searcher = searcher
         self._retrieval = retrieval
         self._words = words
-        self._weak_score = weak_score if retrieval.mode == "dense" else None
+        self._weak_score = weak_score
         self._max_query_chars = settings.max_query_chars
 
     def search(
@@ -114,14 +114,16 @@ class SearchService:
                 )
             constraints = tightened
         config = self._retrieval.model_copy(update={"k": k + len(skip)})
-        found = self._searcher.search(query, constraints.filters, config).hits
-        scores = {hit.item_id: hit.score for hit in found if hit.item_id not in skip}
+        result = self._searcher.search(query, constraints.filters, config)
+        scores = {hit.item_id: hit.score for hit in result.hits if hit.item_id not in skip}
         ids = list(scores)[:k]
         if not ids:
             return Dishes(dishes=[], note=" ".join([*notes, NO_MATCH]))
-        # Cosine similarity has a fixed scale; BM25 and fused scores don't, so only dense search can say "weak".
+        # The cut-off is on the cosine scale, which fused and reranked scores don't share, so weak match always reads
+        # the dense list's best cosine: the same signal whichever stack ranks the dishes (none for BM25 alone).
+        best = max((score for item_id, score in result.cosine.items() if item_id not in skip), default=None)
         cutoff = self._weak_score
-        weak = cutoff is not None and is_weak(query, scores[ids[0]], cutoff, self._words)
+        weak = cutoff is not None and best is not None and is_weak(query, best, cutoff, self._words)
         if weak:
             notes.append(WEAK_MATCH)
         details = self._catalog.get_dishes(ids)

@@ -183,6 +183,9 @@ class RetrievalConfig(BaseModel):
 class SearchResult:
     hits: list[Hit]
     timings_ms: dict[str, float] = field(default_factory=dict)  # stage → milliseconds, plus "total"
+    # Cosine similarity of each item the dense list ranked, whatever the mode then did with it (fusion, rerank,
+    # de-duplication), so the weak-match signal keeps its fixed scale in every mode; empty for BM25.
+    cosine: dict[str, float] = field(default_factory=dict)
 
 
 def rrf_fuse(rankings: Sequence[Sequence[Hit]], rrf_k: int) -> list[Hit]:
@@ -236,6 +239,7 @@ class Retriever:
         extra = len(ids) - len({self._dish_keys[i] for i in ids}) if config.dedupe else 0
         depth = max(config.k, config.rerank_depth or 0) + extra
 
+        cosine: dict[str, float] = {}
         if config.mode == "bm25":
             hits = timed("bm25", lambda: self._indexes.bm25.search(query, depth, allowed))
         else:
@@ -243,10 +247,12 @@ class Retriever:
             backend: VectorStore = self._indexes.faiss if config.backend == "faiss" else self._indexes.qdrant
             if config.mode == "dense":
                 hits = timed("dense", lambda: backend.search(vector, depth, allowed))
+                cosine = {hit.item_id: hit.score for hit in hits}
             else:
                 list_depth = max(depth, config.fuse_depth + extra)
                 lexical = timed("bm25", lambda: self._indexes.bm25.search(query, list_depth, allowed))
                 dense = timed("dense", lambda: backend.search(vector, list_depth, allowed))
+                cosine = {hit.item_id: hit.score for hit in dense}
                 hits = timed("fuse", lambda: rrf_fuse([lexical, dense], config.rrf_k))
         if config.dedupe:
             hits = timed("dedupe", lambda: self._dedupe(hits))
@@ -254,7 +260,7 @@ class Retriever:
             rerank_depth = config.rerank_depth
             hits = timed("rerank", lambda: self._rerank(reranker, query, hits, rerank_depth))
         timings["total"] = (self._clock() - start) * 1000.0
-        return SearchResult(hits[: config.k], timings)
+        return SearchResult(hits[: config.k], timings, cosine)
 
     def _dedupe(self, hits: list[Hit]) -> list[Hit]:
         seen: set[str] = set()

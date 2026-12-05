@@ -3,8 +3,9 @@
 Search always returns the nearest dishes, so the list alone can't tell "nothing fits" from a match. A match is weak
 when both signals agree:
 
-- the best dish's cosine similarity is below the embedding model's ``WEAK_SCORES`` entry (dense search only: other
-  stacks score on other scales, and a model without an entry never reports a weak match);
+- the best dish's cosine similarity is below the embedding model's ``WEAK_SCORES`` entry. Hybrid and reranked stacks
+  score on other scales, so this is always the dense list's best cosine, whichever stack ranks the dishes; BM25
+  alone has no cosine, and a model without an entry never reports a weak match;
 - no word of the query, other than a common function word, appears in any dish's search text.
 
 Neither is enough alone: "rogan josh" finds its dish at 0.534 while "qwerty uiop" scores 0.543, and good matches

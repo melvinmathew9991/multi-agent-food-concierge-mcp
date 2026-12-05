@@ -25,7 +25,7 @@ from food_concierge.mcp_server import server as server_module
 from food_concierge.mcp_server import services as services_module
 from food_concierge.mcp_server.server import create_server
 from food_concierge.mcp_server.services import Services, build_services
-from food_concierge.models.embeddings import HashingEmbedder
+from food_concierge.models.embeddings import HashingEmbedder, OverlapReranker
 from food_concierge.models.fake import ScriptedChatModel
 from food_concierge.services.allergens import DISCLAIMER
 from food_concierge.services.catalog import CatalogService
@@ -267,7 +267,19 @@ async def test_search_scores_each_dish_and_says_when_the_best_match_is_weak(
     _, nonsense = await call(weak_server, "search_dishes", {"query": "asdfghjkl", "k": 3})
     _, paneer = await call(weak_server, "search_dishes", {"query": "paneer", "k": 3})
     _, uncalibrated = await call(create_server(make_services(store, settings)), "search_dishes", {"query": "asdfghjkl"})
-    hybrid = make_services(store, settings, weak_score=1.0, retrieval=RetrievalConfig(mode="hybrid"))
+    reranked = Retriever(
+        store,
+        load_indexes(store, HashingEmbedder(), store_dir(store) / INDEX_DIR),
+        HashingEmbedder(),
+        OverlapReranker(),
+    )
+    stacks = [
+        RetrievalConfig(mode="hybrid"),
+        RetrievalConfig(mode="hybrid", dedupe=True, rerank_depth=10),
+        RetrievalConfig(mode="dense", rerank_depth=10),
+    ]
+    other = [make_services(store, settings, weak_score=1.0, retrieval=config, searcher=reranked) for config in stacks]
+    bm25 = make_services(store, settings, weak_score=1.0, retrieval=RetrievalConfig(mode="bm25"))
 
     assert nonsense["weak_match"] is True
     assert nonsense["note"] == WEAK_MATCH
@@ -276,7 +288,21 @@ async def test_search_scores_each_dish_and_says_when_the_best_match_is_weak(
     assert scores == sorted(scores, reverse=True)
     assert paneer["weak_match"] is False  # the menu has the word
     assert uncalibrated["weak_match"] is False  # a model without a measured cut-off never says weak
-    assert hybrid.search.search("asdfghjkl", Constraints(), 3).weak_match is False  # fused scores have no scale
+    for services in other:  # weak match reads the dense list's cosine, whichever stack ranks the dishes
+        assert services.search.search("asdfghjkl", Constraints(), 3).weak_match is True
+        assert services.search.search("paneer", Constraints(), 3).weak_match is False
+    assert bm25.search.search("asdfghjkl", Constraints(), 3).weak_match is False  # BM25 alone has no cosine
+
+
+def test_weak_match_reads_the_best_cosine_among_dishes_not_skipped(store: CatalogStore, settings: Settings) -> None:
+    class Fixed:
+        def search(self, query: str, filters: Filters, config: RetrievalConfig) -> SearchResult:
+            return SearchResult([Hit("s05", 9.0), Hit("t04", 8.0)], cosine={"s05": 0.9, "t04": 0.5})
+
+    search = make_services(store, settings, weak_score=0.6, searcher=Fixed()).search
+
+    assert search.search("asdfghjkl", Constraints(), 2).weak_match is False  # s05's cosine 0.9 clears the cut-off
+    assert search.search("asdfghjkl", Constraints(), 1, skip={"s05"}).weak_match is True  # t04's 0.5 doesn't
 
 
 async def test_search_skips_excluded_ids_and_explains_an_empty_result(server: MCPServer) -> None:

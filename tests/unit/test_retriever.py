@@ -68,6 +68,21 @@ def test_dense_mode_matches_filtered_search(retriever: Retriever, store: Catalog
     assert retriever.search("paneer curry", filters, config).hits == expected
 
 
+def test_every_mode_but_bm25_reports_the_dense_lists_cosine(retriever: Retriever) -> None:
+    dense = retriever.search("paneer curry", NO_FILTERS, RetrievalConfig(mode="dense", k=5))
+    stacks = [
+        RetrievalConfig(mode="hybrid", k=5),
+        RetrievalConfig(mode="hybrid", k=5, dedupe=True, rerank_depth=10),
+        RetrievalConfig(mode="dense", k=5, rerank_depth=10),
+    ]
+
+    assert dense.cosine == {hit.item_id: hit.score for hit in dense.hits}
+    for config in stacks:
+        result = retriever.search("paneer curry", NO_FILTERS, config)
+        assert max(result.cosine.values()) == dense.hits[0].score  # fused or reranked, the best cosine is the same
+    assert retriever.search("paneer curry", NO_FILTERS, RetrievalConfig(mode="bm25", k=5)).cosine == {}
+
+
 def test_faiss_and_qdrant_rank_alike(retriever: Retriever) -> None:
     # Both are exact search over the same vectors, so only latency can tell them apart (Phase 3, C2 vs C3).
     for query in ("spicy chicken", "sweet milk dessert", "crispy rice crepe"):

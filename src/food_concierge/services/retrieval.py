@@ -166,7 +166,7 @@ def filtered_search(store: CatalogStore, backend: VectorStore, query: Vectors, f
 
 
 class RetrievalConfig(BaseModel):
-    """One retrieval stack; the defaults are the Phase 2 behaviour until ADR-0001 chooses otherwise."""
+    """One retrieval stack; the defaults are the Phase 2 stack (dense), and ``PRODUCTION`` is the one served."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -177,6 +177,11 @@ class RetrievalConfig(BaseModel):
     rrf_k: int = Field(default=60, gt=0)  # the usual constant; fixed, not tuned on the dev split (A16)
     rerank_depth: int | None = Field(default=None, gt=0)  # cross-encoder over the top N; None skips it
     dedupe: bool = False  # keep only the best-ranked item per dish_key
+
+
+# What the MCP tools and the API serve (ADR-0001, provisional until the owner's grades confirm or replace it, #47):
+# BM25 and dense fused by RRF, one result per dish_key, no rerank until its latency is measured on the Space.
+PRODUCTION = RetrievalConfig(mode="hybrid", dedupe=True)
 
 
 @dataclass(frozen=True)

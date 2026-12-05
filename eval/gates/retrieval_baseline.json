@@ -1,18 +1,18 @@
 {
-  "reason": "Gate introduced before the owner grades exist: violations only until then.",
+  "reason": "Production is hybrid RRF with dish_key de-duplication (ADR-0001, provisional, 2026-12-05); no grades yet, so violations, target dishes and weak matches only.",
   "tolerance": 0.02,
   "gated": [
     {
       "candidate": {
         "name": "production",
         "config": {
-          "mode": "dense",
+          "mode": "hybrid",
           "backend": "faiss",
           "k": 3,
           "fuse_depth": 20,
           "rrf_k": 60,
           "rerank_depth": null,
-          "dedupe": false
+          "dedupe": true
         },
         "variant": "prefix"
       },

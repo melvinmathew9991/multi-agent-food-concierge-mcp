@@ -6,7 +6,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order and never renumb
 
 | ADR | Decision | Phase | Status |
 |---|---|---|---|
-| 0001 | Retrieval stack and vector backend, chosen from dev-split evidence | P3 | Planned; waiting on the owner's grades |
+| [0001](0001-retrieval-stack.md) | Retrieval stack: hybrid RRF with de-duplication, on FAISS | P3 | Accepted, provisional until the owner's grades (#42) |
 | [0002](0002-mcp-first-layering.md) | MCP-first layering: services behind MCP tools, enforced by an import test | P4 | Accepted |
 | 0003 | LangGraph over CrewAI/AutoGen; supervisor design | P5 | Planned |
 | 0004 | Default agent topology (single vs multi-agent), chosen from measurements | P6 | Planned |

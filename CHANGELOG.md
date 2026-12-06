@@ -11,6 +11,8 @@ Notable changes, grouped by delivery phase (`docs/planning/phases.md`). Format b
 
 - Weak match works with every retrieval stack except BM25 alone (#174, 2026-12-04 audit H1 step 3). The cut-off is a cosine similarity, so search computed `weak_match` only in dense mode: switching production to hybrid, which ADR-0001 is expected to choose, would have silently turned the signal off, and dense search with a cross-encoder would have compared rerank scores with a cosine cut-off. `Retriever.search` now also returns the cosine of every item the dense list ranked, and search reads the best of those that aren't skipped, whether the dishes are then fused, reranked or de-duplicated. In dense mode the signal is unchanged; in hybrid mode it matches dense, since both search the same filtered vectors. Rankings and the committed results are unchanged.
 
+- filelock 4.2.4 → 4.3.3 for 30 CVEs (CVE-2026-144333 to CVE-2026-144405, fixed in 4.3.0), which failed `pip-audit` on `main` and on open pull requests from 2026-12-05. It comes in through huggingface-hub, so both locks and the server image carried it (#178).
+
 #### Changed
 - The README and the package description lead with what the release is, an MCP server for constraint-safe dish search, and give the LangGraph agent as the roadmap (Phases 5–7). Before, they described an agent and a verifier that don't exist yet (2026-12-04 audit). The README status names `v0.1.0`.
 

@@ -25,7 +25,7 @@ from food_concierge.ingestion.allergens import load_lexicon, tag_item
 from food_concierge.ingestion.loader import CatalogLoad, load_catalog
 from food_concierge.models.embeddings import HashingEmbedder, OverlapReranker, RerankerFingerprint
 from food_concierge.services import search as search_module
-from food_concierge.services.retrieval import RetrievalConfig
+from food_concierge.services.retrieval import PRODUCTION, RetrievalConfig
 from food_concierge.storage.catalog_db import CatalogStore, Filters, build_catalog_db, dish_key
 
 RERANKED = Candidate(name="reranked", config=RetrievalConfig(mode="hybrid", rerank_depth=10))
@@ -210,6 +210,7 @@ def test_the_committed_baseline_reads() -> None:
 
     assert committed.tolerance == 0.02
     assert [gated.candidate.name for gated in committed.gated] == ["production"]
+    assert committed.gated[0].candidate.config == PRODUCTION  # the gate guards the stack that serves
 
 
 def test_the_gate_checks_weak_matches_for_dense_search_with_a_measured_model(

@@ -64,6 +64,17 @@ def test_valid_output_needs_one_call() -> None:
     assert len(model.calls) == 1
 
 
+@pytest.mark.parametrize("asynchronous", [False, True])
+async def test_a_bad_response_without_rejected_output_is_not_repaired(asynchronous: bool) -> None:
+    model = _scripted(errors.ProviderResponseError(provider="groq"))
+    typed = structured_runnable(model, MealRequest, provider="groq")
+
+    with pytest.raises(errors.ProviderResponseError):
+        await typed.ainvoke("vegan") if asynchronous else typed.invoke("vegan")
+
+    assert len(model.calls) == 1
+
+
 def test_invalid_output_is_repaired_once(caplog: pytest.LogCaptureFixture) -> None:
     model = _scripted(_tool_reply(BAD_ARGS), _tool_reply(GOOD_ARGS))
     question = [SystemMessage("Extract the request."), HumanMessage("vegan dinner")]
@@ -189,7 +200,7 @@ def content(text: str) -> dict[str, Any]:
 class Providers:
     """Replies per host from a queue, recording every request body."""
 
-    def __init__(self, **replies: list[dict[str, Any] | int]) -> None:
+    def __init__(self, **replies: list[dict[str, Any] | int | tuple[int, dict[str, Any]]]) -> None:
         self.replies = {
             GROQ: replies.get("groq", []),
             GEMINI: replies.get("gemini", []),
@@ -202,6 +213,8 @@ class Providers:
         reply = self.replies[request.url.host].pop(0)
         if isinstance(reply, int):
             return httpx2.Response(reply, json={"error": {"message": "provider detail"}})
+        if isinstance(reply, tuple):
+            return httpx2.Response(reply[0], json=reply[1])
         return httpx2.Response(200, json=reply)
 
     def hosts(self) -> list[str]:
@@ -266,6 +279,47 @@ def test_every_provider_failing_raises_an_app_error(settings: Settings) -> None:
     with pytest.raises(errors.ProviderResponseError):
         get_structured_model(MealRequest, "router", settings, http_client=fake.client()).invoke("vegan")
 
+    assert fake.hosts() == [GROQ, GROQ, GEMINI, GEMINI]
+
+
+def rejected(args: dict[str, Any]) -> tuple[int, dict[str, Any]]:
+    """Groq's answer when the model's tool call doesn't match the schema (#186)."""
+    error = {
+        "message": "Tool call validation failed: `/diet`: value must be one of 'vegan', 'vegetarian'",
+        "type": "invalid_request_error",
+        "code": "tool_use_failed",
+        "failed_generation": json.dumps({"name": "MealRequest", "arguments": args}),
+    }
+    return 400, {"error": error}
+
+
+def test_output_the_provider_rejects_is_repaired(settings: Settings) -> None:
+    fake = Providers(groq=[rejected(BAD_ARGS), tool_call(GOOD_ARGS)])
+
+    result = get_structured_model(MealRequest, "router", settings, http_client=fake.client()).invoke("vegan")
+
+    assert result.diet == "vegan"
+    assert fake.hosts() == [GROQ, GROQ]
+    note = fake.body(1)["messages"][-1]["content"]
+    assert "value must be one of 'vegan', 'vegetarian'" in note  # why, quoted as data
+    assert json.dumps(BAD_ARGS)[1:-1] in note.replace('\\"', '"')  # the rejected output, quoted as data
+
+
+def test_output_rejected_twice_falls_back(settings: Settings) -> None:
+    fake = Providers(groq=[rejected(BAD_ARGS), rejected(BAD_ARGS)], gemini=[tool_call(GOOD_ARGS)])
+
+    result = get_structured_model(MealRequest, "router", settings, http_client=fake.client()).invoke("vegan")
+
+    assert result.diet == "vegan"
+    assert fake.hosts() == [GROQ, GROQ, GEMINI]
+
+
+async def test_async_output_rejected_then_repaired(settings: Settings) -> None:
+    fake = Providers(groq=[rejected(BAD_ARGS), rejected(BAD_ARGS)], gemini=[rejected(BAD_ARGS), tool_call(GOOD_ARGS)])
+
+    model = get_structured_model(MealRequest, "router", settings, http_async_client=fake.async_client())
+
+    assert (await model.ainvoke("vegan")).diet == "vegan"
     assert fake.hosts() == [GROQ, GROQ, GEMINI, GEMINI]
 
 

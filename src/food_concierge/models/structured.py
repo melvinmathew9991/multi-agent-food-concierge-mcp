@@ -80,12 +80,16 @@ def _problems(error: BaseException | None) -> str:
             f"{'.'.join(str(part) for part in item['loc']) or 'reply'}: {item['msg']}"
             for item in error.errors(include_input=False, include_url=False)
         )
+    elif isinstance(error, ProviderResponseError) and error.rejected_reason:
+        details = error.rejected_reason
     else:
         details = str(error)
     return details[:MAX_PROBLEM_CHARS]
 
 
 def _echo(raw: Any) -> str:
+    if isinstance(raw, str):  # output the provider rejected before it reached us (#186)
+        return raw[:MAX_REPAIR_ECHO_CHARS]
     if not isinstance(raw, BaseMessage):
         return ""
     tool_calls = getattr(raw, "tool_calls", None) or getattr(raw, "invalid_tool_calls", None)
@@ -133,13 +137,26 @@ def structured_runnable(
     def failed() -> ProviderResponseError:
         return ProviderResponseError("The model's reply did not match the expected format.", provider=provider)
 
+    def as_result(err: ProviderResponseError) -> dict[str, Any]:
+        # The provider rejected the model's output against the schema (Groq, #186): the same as an invalid reply,
+        # so it gets the repair turn too, instead of ending the call.
+        if err.rejected_output is None:
+            raise err
+        return {"raw": err.rejected_output, "parsed": None, "parsing_error": err}
+
     def invoke(value: LanguageModelInput, config: RunnableConfig) -> SchemaT:
         messages = _as_messages(value)
-        first = bound.invoke(messages, config=config)
+        try:
+            first = bound.invoke(messages, config=config)
+        except ProviderResponseError as err:
+            first = as_result(err)
         parsed, error = validated(first, "first")
         if parsed is not None:
             return parsed
-        second = bound.invoke(repair_messages(messages, first.get("raw"), error), config=config)
+        try:
+            second = bound.invoke(repair_messages(messages, first.get("raw"), error), config=config)
+        except ProviderResponseError as err:
+            second = as_result(err)
         repaired, _ = validated(second, "repair")
         if repaired is None:
             raise failed()
@@ -147,11 +164,17 @@ def structured_runnable(
 
     async def ainvoke(value: LanguageModelInput, config: RunnableConfig) -> SchemaT:
         messages = _as_messages(value)
-        first = await bound.ainvoke(messages, config=config)
+        try:
+            first = await bound.ainvoke(messages, config=config)
+        except ProviderResponseError as err:
+            first = as_result(err)
         parsed, error = validated(first, "first")
         if parsed is not None:
             return parsed
-        second = await bound.ainvoke(repair_messages(messages, first.get("raw"), error), config=config)
+        try:
+            second = await bound.ainvoke(repair_messages(messages, first.get("raw"), error), config=config)
+        except ProviderResponseError as err:
+            second = as_result(err)
         repaired, _ = validated(second, "repair")
         if repaired is None:
             raise failed()

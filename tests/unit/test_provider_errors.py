@@ -86,6 +86,33 @@ def test_messages_never_carry_provider_detail() -> None:
     assert err.message == errors.ProviderRateLimitedError.default_message
 
 
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_output_the_provider_rejects_is_a_response_error_that_keeps_it(wrapped: bool) -> None:
+    error = {
+        "message": "Tool call validation failed: value must be one of 'peanuts', 'tree_nuts'",
+        "code": "tool_use_failed",
+        "failed_generation": '{"avoid_allergens": ["nuts"]}',
+    }
+    body = {"error": error} if wrapped else error
+    exc = openai.BadRequestError("provider detail", response=httpx2.Response(400, request=_REQUEST), body=body)
+
+    err = translate_provider_error(exc, provider="groq")
+
+    assert type(err) is errors.ProviderResponseError
+    assert isinstance(err, FALLBACK_ERRORS)
+    assert (err.rejected_output, err.rejected_reason) == (error["failed_generation"], error["message"])
+    assert err.message == errors.ProviderResponseError.default_message  # provider text stays off the message
+
+
+def test_other_bad_requests_stay_request_errors() -> None:
+    body = {"error": {"message": "context too long", "code": "context_length_exceeded"}}
+    exc = openai.BadRequestError("provider detail", response=httpx2.Response(400, request=_REQUEST), body=body)
+
+    assert type(translate_provider_error(exc, provider="groq")) is errors.ProviderRequestError
+    bare = openai.BadRequestError("x", response=httpx2.Response(400, request=_REQUEST), body={"error": "text"})
+    assert type(translate_provider_error(bare, provider="groq")) is errors.ProviderRequestError
+
+
 def test_app_errors_pass_through_unchanged() -> None:
     original = errors.BudgetExceededError()
 

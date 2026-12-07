@@ -161,3 +161,17 @@ class ProviderModelNotFoundError(ProviderUnavailableError):
 class ProviderResponseError(ProviderError):
     code = "provider_bad_response"
     default_message = "The model returned an unusable response."
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        provider: str | None = None,
+        rejected_output: str | None = None,
+        rejected_reason: str | None = None,
+    ) -> None:
+        super().__init__(message, provider=provider)
+        # When the provider itself rejected the model's output (Groq's tool_use_failed, #186): that output and why,
+        # for the structured-output repair turn. Provider text, so never shown to users.
+        self.rejected_output = rejected_output
+        self.rejected_reason = rejected_reason

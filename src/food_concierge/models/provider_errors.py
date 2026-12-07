@@ -101,4 +101,24 @@ def translate_provider_error(exc: BaseException, provider: str) -> AppError:
     """
     if isinstance(exc, AppError):
         return exc
+    if (rejected := _rejected_output(exc)) is not None:
+        output, reason = rejected
+        return ProviderResponseError(provider=provider, rejected_output=output, rejected_reason=reason)
     return _error_class(exc)(provider=provider)
+
+
+# Groq checks tool-call arguments against the schema itself and answers 400 when the model's output doesn't match.
+# That is the model's mistake, not our request's: the repair turn may fix it and another provider may not make it.
+_TOOL_USE_FAILED = "tool_use_failed"
+MAX_REJECTED_CHARS = 4000
+
+
+def _rejected_output(exc: BaseException) -> tuple[str, str] | None:
+    """The model output a provider rejected, and its reason, when ``exc`` is such a rejection (#186)."""
+    if not isinstance(exc, openai.BadRequestError) or not isinstance(exc.body, dict):
+        return None
+    body = exc.body.get("error", exc.body)
+    if not isinstance(body, dict) or body.get("code") != _TOOL_USE_FAILED:
+        return None
+    output = body.get("failed_generation")
+    return (str(output or "")[:MAX_REJECTED_CHARS], str(body.get("message") or "")[:MAX_REJECTED_CHARS])

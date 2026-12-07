@@ -107,6 +107,15 @@ def test_wishes_and_unrelated_words_add_nothing(text: str) -> None:
         ("can't handle heat", ("spice level",)),
         ("something spicy", ()),
         ("pregnant, is this safe", ("pregnancy safety",)),
+        # #184: food for a health condition; the menu records nothing about suitability.
+        ("something for a sore throat", ("medical suitability",)),
+        ("I've got a cold, something warm", ("medical suitability",)),
+        ("high BP friendly lunch", ("medical suitability",)),
+        ("recovering from surgery, light food", ("medical suitability",)),
+        ("feeling unwell", ("medical suitability",)),
+        ("cold coffee", ()),
+        ("heart shaped cake", ()),
+        ("sick of pizza, something else", ()),
     ],
 )
 def test_what_the_menu_does_not_record_is_named_not_applied(text: str, untracked: tuple[str, ...]) -> None:

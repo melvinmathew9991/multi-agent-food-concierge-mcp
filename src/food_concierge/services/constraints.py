@@ -190,6 +190,17 @@ _UNTRACKED_MENTIONED = {
         re.IGNORECASE,
     ),
     "pregnancy safety": re.compile(r"\bpregnan(?:t|cy)\b", re.IGNORECASE),
+    # Food for a health condition (2026-12-04 audit M5, #184): the menu records nothing about suitability, so the
+    # note says so. Diabetes is named as sugar above, pregnancy on its own.
+    "medical suitability": re.compile(
+        r"\b(?:sore\s+throat|fever|cough|flu|(?:have|having|got|with|for)\s+(?:a\s+)?cold|"
+        r"upset\s+stomach|(?:stomach|tummy)\s+(?:ache|upset|bug)|acidity|acid\s+reflux|gerd|ibs|indigestion|"
+        r"constipat\w*|diarrh\w*|loose\s+motions?|(?:high|low)\s+(?:blood\s+pressure|bp)|hypertension|cholesterol|"
+        r"heart\s+(?:patient|disease|condition|problems?)|cardiac|kidney\s+(?:stones?|disease|patient|problems?)|"
+        r"gout|uric\s+acid|pcos|pcod|thyroid|anaemi\w*|anemi\w*|(?:recovering|recovery)\s+from|post[\s-]?surgery|"
+        r"after\s+(?:surgery|an?\s+operation)|(?:feeling|i'?m|i\s+am)\s+(?:sick|unwell|ill))\b",
+        re.IGNORECASE,
+    ),
 }
 # A list after a cue ends before a term that names the dish wished for: "no dairy, egg curry please" avoids dairy
 # but wants egg (#172). Only after a comma: "no dairy or egg" still avoids both.
@@ -217,7 +228,8 @@ def _cap(pattern: re.Pattern[str], text: str) -> int | None:
 
 
 JAIN_UNTRACKED = ("onion", "garlic", "root vegetables")
-# Every name a note can give for what the menu doesn't record; the model reader answers with these too (#160).
+# Every name a note can give for what the menu doesn't record; the model reader answers with these too (#160),
+# except the ones its prompt doesn't list yet (``query_extraction.RULES_ONLY_UNTRACKED``).
 UNTRACKED_NAMES = tuple(dict.fromkeys((*_UNTRACKED, *JAIN_UNTRACKED, "halal", "kosher", *_UNTRACKED_MENTIONED)))
 _NAMED = re.compile(rf"\b(?:{_TERM})\b", re.IGNORECASE)
 _NEGATION = re.compile(

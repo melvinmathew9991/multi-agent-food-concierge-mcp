@@ -20,6 +20,7 @@ from food_concierge.services.constraints import UNTRACKED_NAMES, read_query
 from food_concierge.services.query_extraction import (
     MAX_QUERY_CHARS,
     MODEL_UNTRACKED,
+    RULES_ONLY_UNTRACKED,
     SYSTEM_PROMPT,
     Extraction,
     QueryExtractor,
@@ -43,8 +44,15 @@ def extractor(answer: Extraction | Exception, seen: list[Any] | None = None) -> 
 
 
 def test_the_model_names_what_the_menu_does_not_record_as_the_reader_does() -> None:
-    assert set(MODEL_UNTRACKED) == set(UNTRACKED_NAMES)
+    assert set(MODEL_UNTRACKED) | set(RULES_ONLY_UNTRACKED) == set(UNTRACKED_NAMES)
+    assert not set(MODEL_UNTRACKED) & set(RULES_ONLY_UNTRACKED)
     assert all(allergen.value in SYSTEM_PROMPT for allergen in Allergen)
+
+
+def test_a_rules_only_name_survives_the_merge() -> None:
+    rules = read_query("something for a sore throat")
+
+    assert combine(rules, reading_of(Extraction())).untracked == ("medical suitability",)
 
 
 def test_an_extraction_reads_as_the_readers_type() -> None:

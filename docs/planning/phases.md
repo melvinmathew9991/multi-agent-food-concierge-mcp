@@ -470,7 +470,7 @@ Critical path: workstream 3 (the owner's grading). Workstream 4 runs alongside i
 
 **DoD:** meal-planning scenarios run end to end on Groq with full traces; every graph path tested offline.
 
-**Status (2026-12-07):** opened with item 4's model reading of constraints (#160), version `0.2.0.dev0`. A model reads the diner's words into the same fields as the rule-based reader, and the two merge so the model can only tighten; the rules alone answer when the model can't. Measured against the rules on the in-sample phrasings and the held-out set (#180) with Groq and Gemini; wiring it into search follows once the test split is measured. Phase 4's deploy (#121) and Phase 3's grades (#42) are still open.
+**Status (2026-12-07):** opened with item 4's model reading of constraints (#160), version `0.2.0.dev0`. A model reads the diner's words into the same fields as the rule-based reader, and the two merge so the model can only tighten; the rules alone answer when the model can't. Measured against the rules on the in-sample phrasings and the held-out set (#180): with Groq, held-out test allergen recall goes from 17/25 to 23/25 and phrasings with something missed from 11 to 3 of 36, at 0.58 s median; Gemini's in-sample and test runs and the decision on wiring it into search follow (#183). Also merged: health conditions named as not recorded (#185, closes #184, audit M5), and Groq schema rejections repaired or passed to the fallback (#187, closes #186; a wrong tool name on the repair turn is #188). Phase 4's deploy (#121) and Phase 3's grades (#42) are still open.
 
 ## Phase 6 — Agent evaluation, red-teaming and LLMOps · `feat/p6-*` · M
 **Goal:** measured agent quality, security and operations.

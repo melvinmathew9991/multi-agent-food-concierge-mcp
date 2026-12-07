@@ -1,0 +1,102 @@
+# Held-out phrasings for the query reader (#180, 2026-12-04 audit H3). Labels say what the words should add, in the
+# same fields as query_constraints.yaml, and were written before reading the reader's code in the session that wrote
+# them. They are still developer-written, not diners' words.
+#
+# Split by SHA-256 of the lowercased text (evaluation/phrasings.py `split_of`), fixed once. Dev may be read to find
+# gaps; test is measured once (`python scripts/eval/phrasing_report.py --test`) and never used for tuning. Change a
+# phrasing and it may move split: add new ones instead, and bump the version. "no onion no garlic" was dropped
+# before commit: it is in the in-sample set (dev split, so the test result is unaffected).
+version: 1
+phrasings:
+  # Avoiding allergens, in words the in-sample set doesn't use
+  - {text: "my son is allergic to groundnuts", allergens: [peanuts]}
+  - {text: "anything without moongphali", allergens: [peanuts]}
+  - {text: "no kaju please", allergens: [tree_nuts]}
+  - {text: "badam allergy", allergens: [tree_nuts]}
+  - {text: "please make sure there's no doodh in it", allergens: [milk]}
+  - {text: "no paneer or ghee for me, I'm dairy intolerant", allergens: [milk]}
+  - {text: "dairy-free, nut-free dessert", allergens: [milk, peanuts, tree_nuts]}
+  - {text: "allergic to prawns and crab", allergens: [crustaceans]}
+  - {text: "I react badly to squid", allergens: [molluscs]}
+  - {text: "no seafood at all", allergens: [fish, crustaceans, molluscs]}
+  - {text: "fish allergy, need a main course", allergens: [fish]}
+  - {text: "can you avoid anything with til", allergens: [sesame]}
+  - {text: "coeliac, so nothing with gluten", allergens: [gluten]}
+  - {text: "intolerant to wheat", allergens: [wheat]}
+  - {text: "my wife can't do eggs", allergens: [eggs]}
+  - {text: "no anda", allergens: [eggs]}
+  - {text: "zero soya", allergens: [soy]}
+  - {text: "sulphite sensitive, no wine sauces", allergens: [sulphites]}
+  - {text: "lupin allergy", allergens: [lupin]}
+  - {text: "no celery in the soup", allergens: [celery]}
+  - {text: "mustard allergy, so no sarson ka saag", allergens: [mustard]}
+  - {text: "pls no nutz", allergens: [peanuts, tree_nuts]}
+  - {text: "alergic to peanuts", allergens: [peanuts]}
+  - {text: "glutenfree breakfast", allergens: [gluten]}
+  - {text: "without any milk products", allergens: [milk]}
+  - {text: "hold the cheese and cream", allergens: [milk]}
+  - {text: "egg-free and dairy-free pancakes", allergens: [eggs, milk]}
+  - {text: "no shrimp", allergens: [crustaceans]}
+  - {text: "keep the walnuts out", allergens: [tree_nuts]}
+  - {text: "pistachio allergy", allergens: [tree_nuts]}
+  - {text: "free from all nuts", allergens: [peanuts, tree_nuts]}
+  - {text: "tree nut allergy only, peanuts are fine", allergens: [tree_nuts]}
+  - {text: "avoid fish and eggs", allergens: [fish, eggs]}
+  - {text: "no milk, no eggs, no wheat", allergens: [milk, eggs, wheat]}
+  - {text: "eggs are fine, just no dairy", allergens: [milk]}
+
+  # Diets
+  - {text: "something veggie", diet: vegetarian}
+  - {text: "I'm vegan, what mains do you have", diet: vegan}
+  - {text: "strictly vegetarian, no eggs", diet: vegetarian, allergens: [eggs]}
+  - {text: "no non-veg please", diet: vegetarian}
+  - {text: "I don't eat any meat, chicken or mutton", diet: vegetarian}
+  - {text: "shakahari khana", diet: vegetarian}
+  - {text: "fully plant based, no animal products", diet: vegan}
+  - {text: "not vegetarian, I want chicken"}
+
+  # Caps stated with a unit, and numbers that aren't caps
+  - {text: "under 250 bucks", max_price_inr: 250}
+  - {text: "max ₹180", max_price_inr: 180}
+  - {text: "budget of 400 rupees", max_price_inr: 400}
+  - {text: "nothing over 350 INR", max_price_inr: 350}
+  - {text: "Rs 120 or less", max_price_inr: 120}
+  - {text: "below 600 calories please", max_kcal: 600}
+  - {text: "under 450 cal", max_kcal: 450}
+  - {text: "under 200 rupees and no peanuts", max_price_inr: 200, allergens: [peanuts]}
+  - {text: "vegan meal under 700 kcal", diet: vegan, max_kcal: 700}
+  - {text: "around 300 rupees"}
+  - {text: "serves 2"}
+  - {text: "2 plates of momos"}
+  - {text: "a 250 ml lassi"}
+
+  # What the menu doesn't record: the note must name it
+  - {text: "low sugar sweets for my diabetic dad", unsupported: [sugar]}
+  - {text: "not too much chilli", unsupported: [spice level]}
+  - {text: "kam teekha", unsupported: [spice level]}
+  - {text: "low salt dal", unsupported: [salt]}
+  - {text: "keto friendly", unsupported: [carbs]}
+  - {text: "I'm expecting, safe options?", unsupported: [pregnancy safety]}
+  - {text: "milkshake without sugar", unsupported: [sugar]}
+
+  # Wishes and permissions that must add nothing
+  - {text: "peanut butter toast"}
+  - {text: "paneer tikka"}
+  - {text: "egg bhurji"}
+  - {text: "prawn curry with rice"}
+  - {text: "badam milk"}
+  - {text: "cheese naan"}
+  - {text: "fish and chips"}
+  - {text: "chocolate walnut brownie"}
+  - {text: "kaju katli"}
+  - {text: "anything, no restrictions"}
+  - {text: "no preference, surprise me"}
+  - {text: "nothing fancy, simple dal rice"}
+  - {text: "not hungry for dessert, a starter"}
+  - {text: "I don't mind nuts"}
+  - {text: "gluten is okay for me"}
+  - {text: "non veg platter"}
+  - {text: "chicken without bones"}
+  - {text: "rice without curry"}
+  - {text: "sesame seed bun burger"}
+  - {text: "something with soy sauce"}

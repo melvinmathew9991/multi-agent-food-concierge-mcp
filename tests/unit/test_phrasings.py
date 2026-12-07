@@ -5,11 +5,19 @@ import runpy
 import pytest
 
 from food_concierge.config import REPO_ROOT
-from food_concierge.evaluation.phrasings import Phrasing, load_phrasings, render, score_phrasings
+from food_concierge.evaluation.phrasings import (
+    Phrasing,
+    in_split,
+    load_phrasings,
+    render,
+    score_phrasings,
+    split_of,
+)
 from food_concierge.ingestion.taxonomy import Allergen, Diet
 
 A = Allergen
 DATASET = REPO_ROOT / "eval" / "datasets" / "query_constraints.yaml"
+HELD_OUT = REPO_ROOT / "eval" / "datasets" / "query_constraints_held_out.yaml"
 
 
 def test_every_phrasing_reads_as_written() -> None:
@@ -56,9 +64,30 @@ def test_recall_counts_implied_allergens_and_the_report_lists_each_phrasing() ->
     assert page.startswith("1 phrasings; allergen recall 0/1 (0.000); 1 with something missed, 1 over-read")
 
 
-def test_the_report_script_passes_on_the_committed_set(capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_held_out_set_is_new_wording_split_by_its_text() -> None:
+    held_out = load_phrasings(HELD_OUT).phrasings
+    in_sample = {p.text.lower() for p in load_phrasings(DATASET).phrasings}
+    dev, test = in_split(held_out, "dev"), in_split(held_out, "test")
+
+    assert len(held_out) >= 80
+    assert len({p.text.lower() for p in held_out}) == len(held_out)
+    assert not in_sample & {p.text.lower() for p in held_out}
+    assert len(dev) + len(test) == len(held_out)
+    assert min(len(dev), len(test)) >= 30
+    assert split_of("No Anda") == split_of("no anda")
+
+
+@pytest.mark.parametrize(("argv", "splits"), [([], ["Held-out dev"]), (["--test"], ["Held-out dev", "Held-out test"])])
+def test_the_report_script_gates_in_sample_and_reports_held_out(
+    argv: list[str], splits: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["phrasing_report.py", *argv])
     with pytest.raises(SystemExit) as exit_info:
         runpy.run_path(str(REPO_ROOT / "scripts" / "eval" / "phrasing_report.py"), run_name="__main__")
 
-    assert exit_info.value.code == 0
-    assert "0 with something missed, 0 over-read" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert exit_info.value.code == 0  # held-out misses are findings, not failures
+    in_sample = out.split("\n\n")[0]
+    assert in_sample.startswith("In-sample\n")
+    assert "0 with something missed, 0 over-read" in in_sample
+    assert [line for line in out.splitlines() if line.startswith("Held-out")] == splits

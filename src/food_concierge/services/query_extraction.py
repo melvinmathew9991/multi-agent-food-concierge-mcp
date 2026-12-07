@@ -31,7 +31,10 @@ logger = logging.getLogger(__name__)
 PROMPT_VERSION = "2"  # 2: food asked for is never avoided, approximate amounts, Jain, untracked only when called for
 MAX_QUERY_CHARS = 500  # a search request, not a document: longer text is cut before it reaches the model
 
-# The reader's names for what the menu doesn't record (services/constraints.py); a test keeps the two equal.
+# The reader's names for what the menu doesn't record (services/constraints.py); a test keeps the two equal, apart
+# from names the rules read and this prompt version doesn't list yet. Adding one here changes the prompt's schema,
+# so it waits for the next prompt version and its measurement.
+RULES_ONLY_UNTRACKED = ("medical suitability",)  # #184; the rules name it, the merge keeps it
 Untracked = Literal[
     "onion",
     "garlic",

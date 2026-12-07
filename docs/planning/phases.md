@@ -470,6 +470,8 @@ Critical path: workstream 3 (the owner's grading). Workstream 4 runs alongside i
 
 **DoD:** meal-planning scenarios run end to end on Groq with full traces; every graph path tested offline.
 
+**Status (2026-12-07):** opened with item 4's model reading of constraints (#160), version `0.2.0.dev0`. A model reads the diner's words into the same fields as the rule-based reader, and the two merge so the model can only tighten; the rules alone answer when the model can't. Measured against the rules on the in-sample phrasings and the held-out set (#180) with Groq and Gemini; wiring it into search follows once the test split is measured. Phase 4's deploy (#121) and Phase 3's grades (#42) are still open.
+
 ## Phase 6 — Agent evaluation, red-teaming and LLMOps · `feat/p6-*` · M
 **Goal:** measured agent quality, security and operations.
 1. `eval/datasets/agent.yaml` (~30 scenarios) and `eval/datasets/redteam.yaml` (direct/indirect injection, tool escalation, allergen override).

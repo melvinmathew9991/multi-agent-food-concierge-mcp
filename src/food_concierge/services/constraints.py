@@ -217,6 +217,8 @@ def _cap(pattern: re.Pattern[str], text: str) -> int | None:
 
 
 JAIN_UNTRACKED = ("onion", "garlic", "root vegetables")
+# Every name a note can give for what the menu doesn't record; the model reader answers with these too (#160).
+UNTRACKED_NAMES = tuple(dict.fromkeys((*_UNTRACKED, *JAIN_UNTRACKED, "halal", "kosher", *_UNTRACKED_MENTIONED)))
 _NAMED = re.compile(rf"\b(?:{_TERM})\b", re.IGNORECASE)
 _NEGATION = re.compile(
     r"\b(?:no|not|nothing|none|without|hold|skip|except|avoid\w*|away|free|allerg\w*|intoleran\w*|can'?t|cannot|"

@@ -11,7 +11,7 @@ and test by ``split_of``.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -20,7 +20,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
 from food_concierge.ingestion.taxonomy import Allergen, Diet, with_implied
-from food_concierge.services.constraints import read_query
+from food_concierge.services.constraints import QueryReading, read_query
 
 
 class Phrasing(BaseModel):
@@ -70,12 +70,14 @@ def in_split(phrasings: Sequence[Phrasing], split: Split) -> tuple[Phrasing, ...
     return tuple(p for p in phrasings if split_of(p.text) == split)
 
 
-def score_phrasings(phrasings: Sequence[Phrasing]) -> PhrasingReport:
+def score_phrasings(
+    phrasings: Sequence[Phrasing], reader: Callable[[str], QueryReading] = read_query
+) -> PhrasingReport:
     expected_total = read_total = 0
     missed: list[str] = []
     over: list[str] = []
     for phrasing in phrasings:
-        reading = read_query(phrasing.text)
+        reading = reader(phrasing.text)
         expected = with_implied(phrasing.allergens)
         read = reading.constraints.excluded
         expected_total += len(expected)

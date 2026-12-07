@@ -8,7 +8,7 @@
 # allergens: catalog keys, without the implied ones (wheat implies gluten when scoring).
 # diet: vegan or vegetarian. unsupported: what the note must name. max_price_inr, max_kcal: a cap stated with its unit,
 # read per dish (#172).
-version: 2
+version: 3
 phrasings:
   # Cues read before #142
   - {text: "peanut-free snack", allergens: [peanuts]}
@@ -199,3 +199,17 @@ phrasings:
   - {text: "mild curry", unsupported: [spice level]}
   - {text: "something spicy"}
   - {text: "I am pregnant, what is safe", unsupported: [pregnancy safety]}
+
+  # Food for a health condition: the menu records nothing about suitability (#184, 2026-12-04 audit M5)
+  - {text: "something for a sore throat", unsupported: [medical suitability]}
+  - {text: "I have a cold, something warm", unsupported: [medical suitability]}
+  - {text: "light food for fever", unsupported: [medical suitability]}
+  - {text: "upset stomach, need something plain", unsupported: [medical suitability]}
+  - {text: "good for acidity", unsupported: [medical suitability]}
+  - {text: "heart patient, what can I eat", unsupported: [medical suitability]}
+  - {text: "low cholesterol dinner", unsupported: [medical suitability]}
+  - {text: "PCOS friendly breakfast", unsupported: [medical suitability]}
+  - {text: "food for kidney stones", unsupported: [medical suitability]}
+  - {text: "a cold drink"}
+  - {text: "hot and sour soup"}
+  - {text: "a big slice of heart shaped cake"}

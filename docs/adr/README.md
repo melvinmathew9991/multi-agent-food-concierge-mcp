@@ -8,7 +8,7 @@ One file per decision: `NNNN-short-title.md`, numbered in order and never renumb
 |---|---|---|---|
 | [0001](0001-retrieval-stack.md) | Retrieval stack: hybrid RRF with de-duplication, on FAISS | P3 | Accepted, provisional until the owner's grades (#42) |
 | [0002](0002-mcp-first-layering.md) | MCP-first layering: services behind MCP tools, enforced by an import test | P4 | Accepted |
-| 0003 | LangGraph over CrewAI/AutoGen; supervisor design | P5 | Planned |
+| [0003](0003-langgraph-supervisor.md) | LangGraph for the agents, with a routing supervisor and a deterministic verifier | P5 | Proposed |
 | 0004 | Default agent topology (single vs multi-agent), chosen from measurements | P6 | Planned |
 | 0005 | Boundaries between MCP (agent-to-tool) and A2A (agent-to-agent) | P8 | Planned |
 | [0006](0006-free-tier-models-and-fallback-order.md) | Free-tier models and fallback order, chosen from the Phase 1 model profile | P1 | Accepted |

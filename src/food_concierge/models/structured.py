@@ -20,6 +20,7 @@ check on attempt timeouts covers, so the deadline cuts the later attempts short.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Sequence
@@ -97,6 +98,28 @@ def _echo(raw: Any) -> str:
     return text[:MAX_REPAIR_ECHO_CHARS]
 
 
+def _rejected_arguments(output: str) -> dict[str, Any] | None:
+    """The arguments of a tool call the provider rejected, when its output is one: ``{"name", "arguments"}`` (#188).
+
+    Groq rejects a call whose tool name isn't one it was offered, as well as one whose arguments miss the schema; on
+    the repair turn ``openai/gpt-oss-20b`` answers under the name ``json`` with arguments that are right. The name
+    carries nothing we use, so the arguments are judged by the schema like any other reply.
+    """
+    try:
+        call = json.loads(output)
+    except ValueError:
+        return None
+    if not isinstance(call, dict) or "arguments" not in call:
+        return None
+    arguments = call["arguments"]
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            return None
+    return arguments if isinstance(arguments, dict) else None
+
+
 def structured_runnable(
     model: BaseChatModel,
     schema: type[SchemaT],
@@ -139,9 +162,19 @@ def structured_runnable(
 
     def as_result(err: ProviderResponseError) -> dict[str, Any]:
         # The provider rejected the model's output against the schema (Groq, #186): the same as an invalid reply,
-        # so it gets the repair turn too, instead of ending the call.
+        # so it gets the repair turn too, instead of ending the call. Arguments our schema accepts are used: the
+        # provider can reject a call for its tool name alone (#188).
         if err.rejected_output is None:
             raise err
+        arguments = _rejected_arguments(err.rejected_output)
+        if arguments is not None:
+            try:
+                schema.model_validate(arguments)
+            except ValidationError:
+                pass
+            else:
+                logger.info("rejected tool call accepted on its arguments", extra={"provider": provider})
+                return {"raw": err.rejected_output, "parsed": arguments, "parsing_error": None}
         return {"raw": err.rejected_output, "parsed": None, "parsing_error": err}
 
     def invoke(value: LanguageModelInput, config: RunnableConfig) -> SchemaT:

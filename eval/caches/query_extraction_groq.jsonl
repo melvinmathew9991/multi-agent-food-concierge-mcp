@@ -461,3 +461,11 @@
 {"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "badam milk", "extraction": {"avoid_allergens": [], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 451}
 {"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "anything, no restrictions", "extraction": {"avoid_allergens": [], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 437}
 {"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "nothing fancy, simple dal rice", "extraction": {"avoid_allergens": [], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 620}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "nuts are a no for me", "extraction": {"avoid_allergens": ["peanuts", "tree_nuts"], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 1732}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "please avoid any nuts and dairy", "extraction": {"avoid_allergens": ["peanuts", "tree_nuts", "milk"], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 606}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "no nuts, sesame chikki", "extraction": null, "error": "ProviderResponseError", "latency_ms": 1370}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "no dairy, eggs please", "extraction": {"avoid_allergens": ["milk", "eggs"], "diet": null, "max_price_inr": null, "max_kcal": null, "menu_does_not_record": []}, "latency_ms": 1436}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "can you avoid anything with til", "extraction": null, "error": "ProviderRateLimitedError", "latency_ms": 144}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "no nuts, sesame chikki", "extraction": null, "error": "ProviderResponseError", "latency_ms": 1606}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "can you avoid anything with til", "extraction": null, "error": "ProviderRateLimitedError", "latency_ms": 849}
+{"key": "groq/openai/gpt-oss-20b|prompt 2", "text": "can you avoid anything with til", "extraction": null, "error": "ProviderResponseError", "latency_ms": 1917}

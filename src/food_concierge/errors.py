@@ -83,6 +83,27 @@ class EvaluationError(AppError):
     default_message = "The evaluation inputs are not usable."
 
 
+class ToolNotAllowedError(AppError):
+    # An agent asked for a tool outside its allow-list (architecture §6, least privilege): a security event.
+    code = "tool_not_allowed"
+    http_status = 403
+    default_message = "That step may not use that tool."
+
+
+class AgentBudgetError(AppError):
+    # A request spent its tool-call budget; the graph answers safely instead of going on.
+    code = "agent_budget"
+    http_status = 429
+    default_message = "The request needed more steps than allowed."
+
+
+class ToolCallError(AppError):
+    # A tool answered with an error; its text is the server's message, written to be safe to show.
+    code = "tool_error"
+    http_status = 502
+    default_message = "A tool call failed."
+
+
 class PhotoSourceError(AppError):
     # Fetching catalog photos from Wikimedia Commons failed, or a file no longer matches its pinned hash.
     code = "photo_source_error"

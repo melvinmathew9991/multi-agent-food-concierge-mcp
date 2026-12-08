@@ -282,13 +282,13 @@ def test_every_provider_failing_raises_an_app_error(settings: Settings) -> None:
     assert fake.hosts() == [GROQ, GROQ, GEMINI, GEMINI]
 
 
-def rejected(args: dict[str, Any]) -> tuple[int, dict[str, Any]]:
-    """Groq's answer when the model's tool call doesn't match the schema (#186)."""
+def rejected(args: Any, name: str = "MealRequest", generation: str | None = None) -> tuple[int, dict[str, Any]]:
+    """Groq's answer when the model's tool call doesn't match the schema (#186) or names a tool not offered (#188)."""
     error = {
         "message": "Tool call validation failed: `/diet`: value must be one of 'vegan', 'vegetarian'",
         "type": "invalid_request_error",
         "code": "tool_use_failed",
-        "failed_generation": json.dumps({"name": "MealRequest", "arguments": args}),
+        "failed_generation": generation if generation is not None else json.dumps({"name": name, "arguments": args}),
     }
     return 400, {"error": error}
 
@@ -321,6 +321,37 @@ async def test_async_output_rejected_then_repaired(settings: Settings) -> None:
 
     assert (await model.ainvoke("vegan")).diet == "vegan"
     assert fake.hosts() == [GROQ, GROQ, GEMINI, GEMINI]
+
+
+def test_repair_under_another_tool_name_is_accepted_on_its_arguments(settings: Settings) -> None:
+    fake = Providers(groq=[rejected(BAD_ARGS), rejected(GOOD_ARGS, name="json")])
+
+    result = get_structured_model(MealRequest, "router", settings, http_client=fake.client()).invoke("vegan")
+
+    assert result.diet == "vegan"
+    assert fake.hosts() == [GROQ, GROQ]
+
+
+async def test_async_rejected_call_with_valid_arguments_needs_no_repair(settings: Settings) -> None:
+    fake = Providers(groq=[rejected(json.dumps(GOOD_ARGS), name="json")])  # arguments as a JSON string
+
+    model = get_structured_model(MealRequest, "router", settings, http_async_client=fake.async_client())
+
+    assert (await model.ainvoke("vegan")).diet == "vegan"
+    assert fake.hosts() == [GROQ]
+
+
+@pytest.mark.parametrize(
+    "generation",
+    ["not json", json.dumps(GOOD_ARGS), json.dumps({"name": "json", "arguments": "{oops"}), json.dumps([GOOD_ARGS])],
+)
+def test_rejected_output_without_readable_arguments_is_repaired(settings: Settings, generation: str) -> None:
+    fake = Providers(groq=[rejected(None, generation=generation), tool_call(GOOD_ARGS)])
+
+    result = get_structured_model(MealRequest, "router", settings, http_client=fake.client()).invoke("vegan")
+
+    assert result.diet == "vegan"
+    assert fake.hosts() == [GROQ, GROQ]
 
 
 def test_rejected_request_does_not_repair_or_fall_back(settings: Settings) -> None:

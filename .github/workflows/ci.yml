@@ -71,5 +71,9 @@ jobs:
         run: python scripts/eval/retrieval_gate.py
       - name: Audit dependencies
         run: |
-          pip-audit --require-hashes --disable-pip -r requirements.lock
-          pip-audit --require-hashes --disable-pip -r requirements-dev.lock
+          # orjson 3.12.0 comes in through langfuse and the OTLP exporters; our code doesn't import it.
+          # PYSEC-2026-4403 to 4406 have no fixed release (3.13.0 is still affected), so they are
+          # ignored until one ships. Review by 2027-01-15 and remove when the locks are bumped (#196).
+          ignore="--ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406"
+          pip-audit --require-hashes --disable-pip -r requirements.lock $ignore
+          pip-audit --require-hashes --disable-pip -r requirements-dev.lock $ignore

@@ -5,7 +5,7 @@ Checks the deploy definition of done (optimization.md §6) against a base URL:
 1. ``/health`` and ``/ready`` answer 200, and the catalog has dishes;
 2. ``/v1/search`` returns dishes that keep its constraints (vegan, no peanuts), and the first with a photo links
    Commons' scaled copy, carries its credit, and has its thumbnail served by the MCP image resource;
-3. MCP without a token lists the six tools and refuses ``describe_image`` for needing the ``agent`` scope;
+3. MCP without a token lists the seven tools and refuses ``describe_image`` for needing the ``agent`` scope;
 4. a token that matches none is refused with 401;
 5. with ``--token-env`` (the agent token), the same call passes the scope check and fails only on its deliberately
    invalid image (or asks for words when no vision model is configured), so no vision quota is spent. Without a
@@ -32,7 +32,15 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-TOOLS = {"search_dishes", "find_similar", "get_dish", "check_allergens", "meal_totals", "describe_image"}
+TOOLS = {
+    "search_dishes",
+    "find_similar",
+    "get_dish",
+    "check_allergens",
+    "meal_totals",
+    "describe_image",
+    "read_request",
+}
 SEARCH = {"query": "dosa", "diet": "vegan", "exclude_allergens": ["peanuts"], "k": 3}
 WRONG_TOKEN = "smoke-" + "x" * 40  # long enough to be checked, matches no configured token
 NOT_AN_IMAGE = "not base64!"

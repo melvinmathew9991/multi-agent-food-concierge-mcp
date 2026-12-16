@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from food_concierge.config import Settings
 from food_concierge.errors import ConfigError
 from food_concierge.models.embeddings import get_embedder
+from food_concierge.models.structured import get_structured_model
 from food_concierge.services.allergens import AllergenService
 from food_concierge.services.catalog import CatalogService
 from food_concierge.services.constraints import ConstraintService
 from food_concierge.services.nutrition import NutritionService
+from food_concierge.services.query_extraction import Extraction, QueryExtractor
 from food_concierge.services.relevance import WEAK_SCORES, MenuWords
 from food_concierge.services.retrieval import PRODUCTION, RetrievalConfig, Retriever
 from food_concierge.services.search import Searcher, SearchService
@@ -32,6 +34,7 @@ class Services:
     search: SearchService
     vision: VisionService | None  # None when no provider has a vision model: photos are then refused
     settings: Settings
+    reader: QueryExtractor | None = None  # None without a structured-output model: read_request reads by rules only
 
     @classmethod
     def over(
@@ -43,6 +46,7 @@ class Services:
         retrieval: RetrievalConfig | None = None,
         vision: VisionService | None = None,
         weak_score: float | None = None,
+        reader: QueryExtractor | None = None,
     ) -> Services:
         catalog = CatalogService(store)
         return cls(
@@ -62,6 +66,7 @@ class Services:
             ),
             vision=vision,
             settings=settings,
+            reader=reader,
         )
 
 
@@ -78,5 +83,10 @@ def build_services(settings: Settings) -> Services:
     except ConfigError:
         logger.warning("no vision model configured; describe_image will ask for words instead")
         vision = None
+    try:
+        reader: QueryExtractor | None = QueryExtractor(get_structured_model(Extraction, "router", settings))
+    except ConfigError:
+        logger.warning("no structured-output model configured; read_request will read by rules only")
+        reader = None
     weak_score = WEAK_SCORES.get(embedder.fingerprint.model)
-    return Services.over(store, retriever, settings, vision=vision, weak_score=weak_score)
+    return Services.over(store, retriever, settings, vision=vision, weak_score=weak_score, reader=reader)

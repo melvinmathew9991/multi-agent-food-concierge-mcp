@@ -19,7 +19,7 @@ from mcp.server.mcpserver import MCPServer
 from PIL import Image
 
 from food_concierge.config import Settings
-from food_concierge.errors import InputValidationError, NotReadyError
+from food_concierge.errors import InputValidationError, NotReadyError, ProviderUnavailableError
 from food_concierge.ingestion.taxonomy import Allergen, Cuisine, Diet
 from food_concierge.mcp_server import server as server_module
 from food_concierge.mcp_server import services as services_module
@@ -30,6 +30,7 @@ from food_concierge.models.fake import ScriptedChatModel
 from food_concierge.services.allergens import DISCLAIMER
 from food_concierge.services.catalog import CatalogService
 from food_concierge.services.constraints import Constraints, dish_violations
+from food_concierge.services.query_extraction import Extraction, QueryExtractor
 from food_concierge.services.relevance import WEAK_MATCH
 from food_concierge.services.retrieval import Hit, RetrievalConfig, Retriever, SearchResult
 from food_concierge.services.search import MAX_RESULTS, NO_MATCH
@@ -95,11 +96,12 @@ async def test_the_server_lists_its_tools_resources_and_prompts(server: MCPServe
         "check_allergens",
         "meal_totals",
         "describe_image",
+        "read_request",
     ]
     for tool in tools.values():
         assert tool.annotations is not None
         assert tool.annotations.read_only_hint is True
-        assert tool.annotations.open_world_hint is (tool.name == "describe_image")
+        assert tool.annotations.open_world_hint is (tool.name in {"describe_image", "read_request"})
         assert tool.output_schema is not None
     search = tools["search_dishes"].input_schema
     assert search["required"] == ["query"]
@@ -408,6 +410,49 @@ async def test_meal_totals_refuses_no_diners(server: MCPServer) -> None:
     assert failed
 
 
+class FakeExtractionModel:
+    """Stands in for the structured-output model: one extraction, or an error."""
+
+    def __init__(self, answer: Extraction | BaseException) -> None:
+        self.answer = answer
+        self.calls: list[Any] = []
+
+    def invoke(self, messages: Any, *_: Any, **__: Any) -> Extraction:
+        self.calls.append(messages)
+        if isinstance(self.answer, BaseException):
+            raise self.answer
+        return self.answer
+
+
+async def test_read_request_returns_the_rules_and_the_model_reading(store: CatalogStore, settings: Settings) -> None:
+    model = FakeExtractionModel(Extraction(avoid_allergens=[A.MILK], menu_does_not_record=["onion"]))
+    server = create_server(make_services(store, settings, reader=QueryExtractor(model)))  # type: ignore[arg-type]
+
+    failed, result = await call(server, "read_request", {"text": "no peanuts, doodh nahi, no onion"})
+
+    assert not failed
+    assert result["rules"]["exclude_allergens"] == ["peanuts"]
+    assert result["model"]["exclude_allergens"] == ["milk"]
+    assert result["model"]["diet"] is None
+    assert "onion" in result["not_recorded"]
+    assert "<request>\nno peanuts, doodh nahi, no onion\n</request>" in model.calls[0][1][1]
+
+
+async def test_read_request_reads_by_rules_alone_without_a_model(
+    store: CatalogStore, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    failing = QueryExtractor(FakeExtractionModel(ProviderUnavailableError()))  # type: ignore[arg-type]
+    for reader in (None, failing):
+        server = create_server(make_services(store, settings, reader=reader))
+        with caplog.at_level(logging.WARNING):
+            failed, result = await call(server, "read_request", {"text": "vegan under 300 kcal"})
+
+        assert not failed
+        assert result["model"] is None
+        assert (result["rules"]["diet"], result["rules"]["max_kcal"]) == ("vegan", 300)
+    assert "query extraction failed, rules only" in caplog.text
+
+
 def jpeg() -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (64, 48), "orange").save(buffer, format="JPEG")
@@ -525,7 +570,13 @@ def test_services_are_built_from_settings(
     monkeypatch.setattr(services_module, "build_vision_service", lambda _settings: sentinel)
     with_vision = build_services(settings)
     assert with_vision.vision is sentinel
+    assert with_vision.reader is None  # no structured-output model configured in tests
     with_vision.store.close()
+
+    monkeypatch.setattr(services_module, "get_structured_model", lambda schema, role, _settings: sentinel)
+    with_reader = build_services(settings)
+    assert with_reader.reader is not None
+    with_reader.store.close()
 
     with pytest.raises(NotReadyError):
         build_services(Settings(_env_file=None, data_dir=tmp_path / "empty", embed_provider="fake"))

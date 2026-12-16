@@ -47,7 +47,7 @@ The agent's defence is in its structure, so a model being fooled can't make the 
 - **Untrusted text is quoted as data:** the diner's words, the photo description and rejected-dish notes reach a model only in marked blocks it is told not to follow, with block markers in the text neutralised.
 - **Least privilege:** each step can call only its own tools; nothing the agent can call writes to the catalog.
 - **`verify` is code:** whatever a model proposes, an answer names only dishes re-read and checked against the constraints over MCP.
-- **Constraints only tighten:** the model reader's output is merged with the rule-based reading so it can add a limit but never lift one (#160). It runs in the agent graph only; plain search stays rule-based.
+- **Constraints only tighten:** the model reader's output is merged with the rule-based reading so it can add a limit but never lift one (#160). It runs for the agent graph only, through the `read_request` MCP tool (agent scope); plain search stays rule-based. What it adds beyond the rules and the caller is applied at once and confirmed at `confirm`; declining drops it (#198).
 - **Memory is written only from what the diner states**, never from a model's reading or a tool's text (item 3).
 - **Budgets and length caps** bound what an attack can spend.
 - **A cheap first layer:** `guard_input` screens plain attempts (override the instructions, show the prompt, fake a chat role), requests to harm someone through food, and signs of self-harm, before any model call; the photo description is capped and dropped if it carries instructions (#198).

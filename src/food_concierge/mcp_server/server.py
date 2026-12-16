@@ -1,4 +1,4 @@
-"""The MCP server over the domain services (architecture §5): 6 tools, 4 resources, 2 prompts.
+"""The MCP server over the domain services (architecture §5): 7 tools, 4 resources, 2 prompts.
 
 - Tools are read-only and idempotent; constraints are enforced inside them, so a client can't get around them.
   ``search_dishes`` and ``find_similar`` filter in SQL before ranking, then re-check every result against the
@@ -25,22 +25,23 @@ from mcp_types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from food_concierge import __version__
-from food_concierge.errors import AppError, InputValidationError, NotFoundError
+from food_concierge.errors import AppError, InputValidationError, NotFoundError, ProviderError
 from food_concierge.ingestion.photos import thumbnail_path
 from food_concierge.ingestion.taxonomy import EU_14, US_BIG_9, USER_TERMS, Allergen, Cuisine, Diet, parse_allergen_terms
 from food_concierge.mcp_server.access import ToolAccess
 from food_concierge.mcp_server.services import Services
 from food_concierge.services.allergens import DISCLAIMER, AllergenCheck
 from food_concierge.services.catalog import MAX_DISHES, DishDetail, dish_ids
-from food_concierge.services.constraints import Constraints, parse_constraints
+from food_concierge.services.constraints import Constraints, parse_constraints, read_query
 from food_concierge.services.nutrition import MAX_DINERS, MealTotals
+from food_concierge.services.query_extraction import combine, reading_of
 from food_concierge.services.search import MAX_RESULTS, Dishes
 from food_concierge.services.vision import DESCRIBE_IN_WORDS, PhotoDescription
 
 logger = logging.getLogger(__name__)
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
-# Describing a photo calls a hosted model: not idempotent in cost, and it reaches outside the server.
+# Describing a photo or reading a request with a model calls a hosted model: it reaches outside the server.
 DESCRIBES = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True)
 
 INSTRUCTIONS = (
@@ -85,6 +86,32 @@ class _Out(BaseModel):
 class AllergenChecks(_Out):
     checks: list[AllergenCheck]
     disclaimer: str = DISCLAIMER
+
+
+class Limits(_Out):
+    """Constraints read from words, in ``search_dishes``'s own argument names."""
+
+    diet: Diet | None = None
+    eggless: bool = False
+    exclude_allergens: list[str] = Field(default_factory=list)
+    max_kcal: int | None = None
+    max_price_inr: int | None = None
+
+    @classmethod
+    def of(cls, constraints: Constraints) -> Limits:
+        return cls(
+            diet=constraints.diet,
+            eggless=constraints.eggless,
+            exclude_allergens=sorted(a.value for a in constraints.exclude_allergens),
+            max_kcal=constraints.max_kcal,
+            max_price_inr=constraints.max_price_inr,
+        )
+
+
+class RequestReading(_Out):
+    rules: Limits = Field(description="What the rules read: the same reading search_dishes applies to its query.")
+    model: Limits | None = Field(description="What a model reads by meaning; null when no model answered.")
+    not_recorded: list[str] = Field(description="What the diner asks for that the menu doesn't record.")
 
 
 def _tool_errors(call: Callable[[], _T]) -> _T:
@@ -249,6 +276,29 @@ def create_server(services: Services) -> MCPServer:
             return services.vision.describe(data)
 
         return _tool_errors(run)
+
+    @tool(DESCRIBES)
+    def read_request(text: Query) -> RequestReading:
+        """Read the constraints a diner's words state, by rules and by a model.
+
+        ``rules`` is what search_dishes already applies from its query. ``model`` reads by meaning and catches
+        what the rules miss (Hindi food words, typos, allergy wording without a cue), but can over-read: confirm
+        with the diner what it adds before relying on it. It is null when no model answered.
+        """
+        words = text[: settings.max_query_chars]
+        rules = read_query(words)
+        model = None
+        if services.reader is not None:
+            try:
+                model = reading_of(services.reader.extract(words))
+            except ProviderError as error:  # the model is an addition, never a dependency
+                logger.warning("query extraction failed, rules only", extra={"error_type": type(error).__name__})
+        both = combine(rules, model) if model is not None else rules
+        return RequestReading(
+            rules=Limits.of(rules.constraints),
+            model=Limits.of(model.constraints) if model is not None else None,
+            not_recorded=list(both.untracked),
+        )
 
     @server.resource("menu://catalog", mime_type="application/json", description="Every dish, in short form.")
     def catalog() -> str:

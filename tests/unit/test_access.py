@@ -95,6 +95,7 @@ def test_only_the_repos_env_file_is_read_wherever_the_process_starts() -> None:
 
 def test_each_tool_needs_its_scope_and_an_unlisted_tool_needs_admin() -> None:
     assert required_scope("describe_image") is Scope.AGENT
+    assert required_scope("read_request") is Scope.AGENT  # spends model quota, like describe_image
     assert required_scope("search_dishes") is Scope.PUBLIC
     assert required_scope("run_ingestion") is Scope.ADMIN
     assert set(TOOL_SCOPES.values()) == {Scope.PUBLIC, Scope.AGENT}

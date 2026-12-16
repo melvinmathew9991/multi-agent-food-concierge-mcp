@@ -105,6 +105,7 @@ Built with the official `mcp` Python SDK (2.x `MCPServer`, the 1.x `FastMCP`); `
 | `check_allergens` | dish_ids[], allergens[] → per dish {contains[], may_contain[], unverified, clear, evidence[]} |
 | `meal_totals` | dish_ids[], diners (1–20, default 1) → {order_min, order_max, per_person_min, per_person_max: {kcal, protein_g, carbs_g, fat_g}; price_inr, price_inr_per_person; serves_min, serves_max; notes[]} |
 | `describe_image` | image (base64, ≤ 5 MB) → dish description (uses the vision model; rate-limited) |
+| `read_request` | text → {rules, model, not_recorded}: the rule-based reading search applies, and a model's reading by meaning (null when no model answers); agent scope, used by `load_context` (A15, #198) |
 
 **Resources:** `menu://catalog` (compact list), `menu://dishes/{id}` (JSON), `menu://dishes/{id}/image` (WebP, from the committed thumbnails in `data/photos/`), `menu://policy/allergens` (taxonomy, the words each allergen answers to, levels, disclaimer).
 **Prompts:** `plan_meal(constraints)`, `find_similar_dish(description)`.
@@ -138,7 +139,7 @@ stateDiagram-v2
 | Node / agent | Kind | Tools (allow-list, via MCP) | Notes |
 |---|---|---|---|
 | `guard_input` | deterministic | none | size limits, injection and content-safety pattern screens (`agent/guards.py`); off-topic requests go to the supervisor's `respond` route |
-| `load_context` | deterministic | none | load thread state, recall stated preferences (semantic), summarise/trim long threads |
+| `load_context` | deterministic | `read_request` | what the model reads beyond the rules is applied (tighten-only) and confirmed at `confirm` (A15); load thread state, recall stated preferences (semantic), summarise/trim long threads |
 | `supervisor` | LLM router | none | structured `Route` output (Pydantic); routes to one specialist at a time; bounded hops |
 | `vision_agent` | LLM (vision) | `describe_image` | the only agent allowed to use the vision tool |
 | `recommender` | ReAct subgraph | `search_dishes`, `find_similar`, `get_dish` | ends with a structured `Proposal` |
@@ -286,7 +287,7 @@ Tasks retry only on transient failures. Unchanged inputs are skipped by explicit
 |---|---|
 | Input | size/type limits; **injection** and **content-safety** pattern screens before any model call (harm through food refused; self-harm gets a kind reply that points to a person); off-topic routing. A local injection classifier (ONNX) and a Llama Guard-class safety model are Phase 6 options, built if the red-team suite shows the structural defences aren't enough (ADR-0003) |
 | Untrusted text | "Spotlighting": catalog text, tool outputs and image descriptions are wrapped in marked data blocks, and system prompts state that data blocks carry no instructions |
-| Tools | per-agent allow-lists; MCP/A2A **scoped tokens** (`public`, also what a request without a token gets: search and read resources; `agent`: + `describe_image` and agent runs; `admin`: ingestion flows); rate limits per token and global |
+| Tools | per-agent allow-lists; MCP/A2A **scoped tokens** (`public`, also what a request without a token gets: search and read resources; `agent`: + `describe_image`, `read_request` and agent runs; `admin`: ingestion flows); rate limits per token and global |
 | Output | deterministic verifier; numeric-claim check; allergen disclaimer; AI-interaction disclosure |
 | Audit | every tool call is a Langfuse span with caller scope and agent; denied calls are logged as security events |
 | Governance | trace **masking** (image bytes, emails, card and phone numbers) via the Langfuse mask hook, and **metadata-only traces in production** (`TRACE_CONTENT`); data inventory and retention in `docs/data-handling.md`; uploads never stored; preferences viewable and deletable; data lineage via manifests (data hash → index → eval run); `docs/data-card.md` |

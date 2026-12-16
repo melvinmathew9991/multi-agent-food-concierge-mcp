@@ -51,13 +51,13 @@ npx @modelcontextprotocol/inspector   # Transport: Streamable HTTP, URL: http://
 
 Over HTTP a request without a token gets the public scope. To call `describe_image`, add the header `Authorization: Bearer <API_TOKEN_AGENT>` in Inspector's authentication settings.
 
-A quick check covers: six tools, two resources, two resource templates and two prompts listed; `search_dishes` with `{"query": "dosa", "diet": "vegan", "exclude_allergens": ["peanuts"], "k": 3}` returns three dishes; `get_dish` with `{"dish_id": "nope"}` returns an error result naming the id; over HTTP without a token, `describe_image` is refused for needing the `agent` scope.
+A quick check covers: seven tools, two resources, two resource templates and two prompts listed; `search_dishes` with `{"query": "dosa", "diet": "vegan", "exclude_allergens": ["peanuts"], "k": 3}` returns three dishes; `get_dish` with `{"dish_id": "nope"}` returns an error result naming the id; over HTTP without a token, `describe_image` is refused for needing the `agent` scope.
 
 ## What the server offers
 
 ### Tools
 
-All six are read-only. Only `describe_image` reaches outside the server (a hosted vision model), so it is marked open-world and needs the `agent` scope over HTTP.
+All seven are read-only. `describe_image` and `read_request` reach outside the server (a hosted vision or text model), so they are marked open-world and need the `agent` scope over HTTP.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -67,6 +67,7 @@ All six are read-only. Only `describe_image` reaches outside the server (a hoste
 | `check_allergens` | `dish_ids` (1–20), optional `allergens` (all if left out) | Per dish: `contains`, `may_contain` (photo only), `unverified`, `clear`; and a disclaimer |
 | `meal_totals` | `dish_ids` (1–20; list a dish twice to count it twice), optional `diners` (1–20, default 1) | kcal, protein, carbs and fat for the whole order (`order_min`, `order_max`) and each diner's share (`per_person_min`, `per_person_max`); rupees for the order and per person; servings; `notes` when the order makes too few or too many servings |
 | `describe_image` | `image_base64` (at most `MAX_IMAGE_MB`) | A name-free description to search with, or a request for words |
+| `read_request` | `text` (the diner's words) | `rules`: the constraints search already reads from such words; `model`: a model's reading by meaning (catches Hindi food words, typos, allergy wording without a cue, but can over-read, so confirm what it adds), or null when no model answered; `not_recorded`: what the menu doesn't record. The agent uses it; plain search stays rule-based |
 
 Search filters in SQL before ranking and re-checks every result, so it never returns a dish that breaks the constraints given. Pass every constraint the diner states as arguments: they are the contract. Constraints the query states in words ("peanut-free snack", "hold the peanuts", "no meat", "celiac friendly", "allergic to cashews") are read too, as a backstop, and the result's `note` names them ("Also applied from the query: no peanuts."); a wish is never read as a constraint ("peanut chikki"), and "not vegan" is no diet. The reading can miss a phrasing, so the note also says when the query mentions an allergen near a negation without it being read ("search again with exclude_allergens"). A list stops at the dish wished for: "no dairy, egg curry please" avoids dairy only, and the note mentions the eggs. A price or calorie cap stated with its unit ("under 150 rupees", "below 500 kcal") is applied per dish and named in the note. What the menu doesn't record (onion, garlic, beef, pork, alcohol, mushroom, halal, kosher, Jain's root vegetables, pescatarian, sugar, salt, carbs, spice level, pregnancy safety, and suitability for a health condition such as a sore throat or high blood pressure) is named in the note and not applied. "Jain" is read as vegetarian without eggs. Results are always the nearest dishes, each with its `score` (higher is closer; compare within one list only); when even the best is a weak match, `weak_match` is true and the note says the menu may have nothing like the request, so say so rather than recommend the nearest dish anyway. The menu gives nutrition per serving and the price per dish; a dish serves a number of people or a range (1–2), so `meal_totals` multiplies each dish's servings in, and a range of servings gives a min–max range. Nutrition values are estimates, not measurements. A dish whose recipe can't be checked is *unverified*: it is left out whenever allergens matter, until the diner agrees and the client searches again with `include_unverified`.
 

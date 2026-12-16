@@ -167,7 +167,7 @@ async def test_anonymous_mcp_callers_get_the_public_tools_only(
             found = await client.call_tool("search_dishes", {"query": "idli", "k": 2})
             denied = await client.call_tool("describe_image", {"image_base64": photo()})
 
-    assert len(tools.tools) == 6
+    assert len(tools.tools) == 7
     assert not found.is_error
     assert denied.is_error
     assert denied.content[0].text == "describe_image needs the agent scope; this request has public."  # type: ignore[union-attr]
@@ -301,7 +301,9 @@ def test_production_without_an_agent_token_warns(
     with caplog.at_level(logging.WARNING, logger="food_concierge.api.app"):
         create_app(Services.over(store, retriever, settings))
 
-    assert [r.message for r in caplog.records] == ["no API_TOKEN_AGENT set: describe_image can't be called over HTTP"]
+    assert [r.message for r in caplog.records] == [
+        "no API_TOKEN_AGENT set: describe_image and read_request can't be called over HTTP"
+    ]
 
 
 async def test_wrong_tokens_spend_the_address_allowance_so_guessing_is_slow(

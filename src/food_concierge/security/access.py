@@ -2,7 +2,7 @@
 
 - ``public``: search and the read-only tools and resources. A request without a token is public, so anyone can
   try the demo; the rate limits keep that affordable.
-- ``agent``: also ``describe_image``, which spends the hosted vision quota, and (from P5) agent runs.
+- ``agent``: also ``describe_image`` and ``read_request``, which spend hosted model quota, and (from P5) agent runs.
 - ``admin``: everything, including the ingestion flows when they are exposed.
 
 Scopes are ordered: a higher one includes the lower ones. A token that matches no configured scope is refused,
@@ -41,6 +41,7 @@ TOOL_SCOPES: dict[str, Scope] = {
     "check_allergens": Scope.PUBLIC,
     "meal_totals": Scope.PUBLIC,
     "describe_image": Scope.AGENT,
+    "read_request": Scope.AGENT,
 }
 
 

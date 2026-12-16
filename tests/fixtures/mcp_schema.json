@@ -1631,6 +1631,130 @@
         "title": "PhotoDescription",
         "type": "object"
       }
+    },
+    {
+      "annotations": {
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": true,
+        "read_only_hint": true
+      },
+      "description": "Read the constraints a diner's words state, by rules and by a model.\n\n``rules`` is what search_dishes already applies from its query. ``model`` reads by meaning and catches\nwhat the rules miss (Hindi food words, typos, allergy wording without a cue), but can over-read: confirm\nwith the diner what it adds before relying on it. It is null when no model answered.",
+      "input_schema": {
+        "properties": {
+          "text": {
+            "description": "What the diner wants, in their words.",
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "read_requestArguments",
+        "type": "object"
+      },
+      "name": "read_request",
+      "output_schema": {
+        "$defs": {
+          "Diet": {
+            "enum": [
+              "vegan",
+              "vegetarian",
+              "non_vegetarian"
+            ],
+            "title": "Diet",
+            "type": "string"
+          },
+          "Limits": {
+            "description": "Constraints read from words, in ``search_dishes``'s own argument names.",
+            "properties": {
+              "diet": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Diet"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "eggless": {
+                "default": false,
+                "title": "Eggless",
+                "type": "boolean"
+              },
+              "exclude_allergens": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Exclude Allergens",
+                "type": "array"
+              },
+              "max_kcal": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Kcal"
+              },
+              "max_price_inr": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Price Inr"
+              }
+            },
+            "title": "Limits",
+            "type": "object"
+          }
+        },
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a model reads by meaning; null when no model answered."
+          },
+          "not_recorded": {
+            "description": "What the diner asks for that the menu doesn't record.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Recorded",
+            "type": "array"
+          },
+          "rules": {
+            "$ref": "#/$defs/Limits",
+            "description": "What the rules read: the same reading search_dishes applies to its query."
+          }
+        },
+        "required": [
+          "rules",
+          "model",
+          "not_recorded"
+        ],
+        "title": "RequestReading",
+        "type": "object"
+      }
     }
   ]
 }

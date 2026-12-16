@@ -129,11 +129,28 @@ def menu(
     )
 
 
-def supervisor(router: Any, session: Any, budgets: Budgets | None = None) -> Any:
+def supervisor(router: Any, session: Any, budgets: Budgets | None = None, read_words: bool = False) -> Any:
     gateway = ToolGateway(session, (budgets or Budgets()).tool_calls)
     return build_supervisor_graph(
-        router, gateway, max_request_chars=MAX_CHARS, budgets=budgets, checkpointer=InMemorySaver()
+        router,
+        gateway,
+        max_request_chars=MAX_CHARS,
+        budgets=budgets,
+        checkpointer=InMemorySaver(),
+        read_words=read_words,
     )
+
+
+def reads(session: FakeSession, **model: Any) -> FakeSession:
+    """``read_request`` answers with the rules reading nothing and the model reading ``model``."""
+    empty: dict[str, Any] = {"diet": None, "eggless": False, "exclude_allergens": [], "max_kcal": None}
+    empty["max_price_inr"] = None
+    session.handlers["read_request"] = lambda args: {
+        "rules": empty,
+        "model": {**empty, **model},
+        "not_recorded": [],
+    }
+    return session
 
 
 def thread(name: str = "t") -> RunnableConfig:
@@ -488,3 +505,117 @@ def test_constraints_become_the_search_tools_arguments() -> None:
 
     assert limits.tool_args() == {"diet": "vegan", "exclude_allergens": ["peanuts"], "max_kcal": 500}
     assert Constraints().tool_args() == {}
+
+
+# -- what the model reads beyond the rules (A15) ------------------------------------------------------------------
+
+
+async def test_an_inferred_allergen_is_applied_then_confirmed() -> None:
+    session = reads(menu({"a": dish("a")}, [["a"]]), exclude_allergens=["milk"])
+    graph = supervisor(ScriptedRouter(route("recommender")), session, read_words=True)
+
+    paused = await graph.ainvoke({"request": "a curry, doodh se allergy"}, thread())
+
+    assert session.calls[0] == ("read_request", {"text": "a curry, doodh se allergy"})
+    assert session.calls[1][1]["exclude_allergens"] == ["milk"]  # applied before the diner was asked
+    assert ("check_allergens", {"dish_ids": ["a"], "allergens": ["milk"]}) in session.calls
+    assert paused["tool_calls"] == 2  # the reading counts against the budget
+    (pending,) = paused["__interrupt__"]
+    assert pending.value == {"confirm": [], "inferred": ["no milk"]}
+    out = await graph.ainvoke(Command(resume=True), thread())
+    assert out["inferred_ok"] is True
+    assert "From your words I also kept to: no milk." in out["answer"]
+    assert ALLERGY_NOTE in out["answer"]
+
+
+async def test_declining_an_inferred_constraint_drops_it_and_looks_again() -> None:
+    session = menu({"a": dish("a", diet="vegan", kcal=250), "b": dish("b")}, [["a"], ["b"]])
+    reads(session, diet="vegan", max_kcal=300)
+    graph = supervisor(ScriptedRouter(route("recommender"), route("recommender")), session, read_words=True)
+
+    await graph.ainvoke({"request": "something light", "constraints": Constraints(max_kcal=500)}, thread())
+    out = await graph.ainvoke(Command(resume={"inferred": False}), thread())
+
+    first, second = (args for name, args in session.calls if name == "search_dishes")
+    assert (first["diet"], first["max_kcal"]) == ("vegan", 300)
+    assert "diet" not in second
+    assert second["max_kcal"] == 500  # the diner's own limit stays
+    assert "exclude_ids" not in second  # the dishes weren't declined, the reading was
+    assert out["inferred"] is None
+    assert out["proposal"].dish_ids == ("b",)
+    assert "From your words" not in out["answer"]
+
+
+async def test_declining_dishes_keeps_the_inferred_constraint_and_asks_again() -> None:
+    allergens = {"a": {"unverified": True, "clear": False}}
+    session = reads(menu({"a": dish("a"), "b": dish("b")}, [["a"], ["b"]], allergens), exclude_allergens=["soy"])
+    graph = supervisor(ScriptedRouter(route("recommender"), route("recommender")), session, read_words=True)
+
+    await graph.ainvoke({"request": "x"}, thread())
+    paused = await graph.ainvoke(Command(resume=False), thread())
+
+    assert paused["exclude_ids"] == ["a"]
+    assert paused["__interrupt__"][0].value == {"confirm": [], "inferred": ["no soy"]}
+
+
+async def test_a_reading_answer_without_a_reading_asked_declines_the_dishes() -> None:
+    allergens = {"a": {"unverified": True, "clear": False}}
+    session = reads(menu({"a": dish("a"), "b": dish("b")}, [["a"], ["b"]], allergens))
+    graph = supervisor(ScriptedRouter(route("recommender"), route("recommender")), session, read_words=True)
+
+    await graph.ainvoke({"request": "x", "constraints": Constraints(exclude_allergens=("milk",))}, thread())
+    out = await graph.ainvoke(Command(resume={"inferred": False}), thread())
+
+    assert out["exclude_ids"] == ["a"]
+    assert out["proposal"].dish_ids == ("b",)
+
+
+async def test_a_new_request_starts_without_the_last_one_s_reading() -> None:
+    session = reads(menu({"a": dish("a")}, [["a"], ["a"]]), exclude_allergens=["milk"])
+    graph = supervisor(ScriptedRouter(route("recommender"), route("recommender")), session, read_words=True)
+
+    await graph.ainvoke({"request": "doodh nahi"}, thread())
+    await graph.ainvoke(Command(resume=True), thread())
+    reads(session)
+    out = await graph.ainvoke({"request": "and a dessert"}, thread())
+
+    searches = [args for name, args in session.calls if name == "search_dishes"]
+    assert "exclude_allergens" not in searches[1]
+    assert out["inferred"] is None
+    assert out["inferred_ok"] is False
+
+
+@pytest.mark.parametrize("failure", ["tool_error", "budget"])
+async def test_a_failed_reading_leaves_the_rules_to_search(failure: str, caplog: pytest.LogCaptureFixture) -> None:
+    session = menu({"a": dish("a")}, [["a"]])
+    session.handlers["read_request"] = lambda args: "The model is busy."
+    budgets = Budgets(tool_calls=0) if failure == "budget" else None
+    graph = supervisor(ScriptedRouter(route("recommender")), session, budgets, read_words=True)
+
+    with caplog.at_level(logging.WARNING):
+        out = await graph.ainvoke({"request": "doodh nahi"}, thread())
+
+    assert out.get("inferred") is None
+    assert "reading the request failed, rules only" in caplog.text
+    expected = STOP_REPLIES["tool_calls"] if failure == "budget" else "Dish a at Test Kitchen"
+    assert expected in out["answer"]
+
+
+async def test_the_single_agent_applies_the_reading_and_skips_it_for_a_photo_alone() -> None:
+    session = reads(menu({"a": dish("a")}, [["a"], ["a"]]), exclude_allergens=["peanuts"])
+    gateway = ToolGateway(session, Budgets().tool_calls)
+    graph = build_single_agent_graph(
+        gateway, max_request_chars=MAX_CHARS, checkpointer=InMemorySaver(), read_words=True
+    )
+
+    await graph.ainvoke({"request": "a snack"}, thread("words"))
+    await graph.ainvoke({"request": "", "image_base64": "aGk="}, thread("photo"))
+
+    first, second = (args for name, args in session.calls if name == "search_dishes")
+    assert first["exclude_allergens"] == ["peanuts"]
+    assert "exclude_allergens" not in second
+    assert session.tools().count("read_request") == 1
+
+
+def test_only_the_context_step_may_read_the_words_with_a_model() -> None:
+    assert [step for step, tools in ALLOW_LISTS.items() if "read_request" in tools] == ["load_context"]

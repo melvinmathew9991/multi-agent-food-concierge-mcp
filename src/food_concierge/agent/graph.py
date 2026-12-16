@@ -26,6 +26,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
 from food_concierge.agent.guards import looks_injected, screen
+from food_concierge.agent.reading import describe, inferred_from
 from food_concierge.agent.state import AgentState, Budgets, Constraints, Proposal, Route, Stop, Verdict
 from food_concierge.agent.tools import ToolGateway
 from food_concierge.errors import AgentBudgetError, ProviderError, ToolCallError
@@ -77,6 +78,15 @@ def _quoted(text: str) -> str:
     return _BLOCK_MARKER.sub("[marker removed]", text)
 
 
+def _constraints(state: AgentState) -> Constraints:
+    """The limits every step works to: the diner's own, tightened by what the model read (until declined)."""
+    return (state.get("constraints") or Constraints()).tightened(state.get("inferred"))
+
+
+def _asks_inferred(state: AgentState) -> bool:
+    return state.get("inferred") is not None and not state.get("inferred_ok", False)
+
+
 def _query(state: AgentState) -> str:
     parts = [state.get("request", ""), state.get("description") or ""]
     return " ".join(part for part in parts if part).strip()
@@ -112,9 +122,15 @@ class _Steps:
     """The nodes, closed over the router, the tool gateway and the budgets."""
 
     def __init__(
-        self, router: Runnable[LanguageModelInput, Route] | None, gateway: ToolGateway, budgets: Budgets, max_chars: int
+        self,
+        router: Runnable[LanguageModelInput, Route] | None,
+        gateway: ToolGateway,
+        budgets: Budgets,
+        max_chars: int,
+        read_words: bool = False,
     ) -> None:
         self.router = router
+        self.read_words = read_words
         self.gateway = gateway
         self.budgets = budgets
         self.max_chars = max_chars
@@ -138,6 +154,8 @@ class _Steps:
             "tool_calls": 0,
             "stopped": None,
             "answer": "",
+            "inferred": None,
+            "inferred_ok": False,
         }
         if not text and not state.get("image_base64"):
             return {**fresh, "stopped": "empty"}
@@ -152,7 +170,17 @@ class _Steps:
 
     async def load_context(self, state: AgentState) -> dict[str, Any]:
         # Later (item 3): thread summary and trimming, recalled preferences.
-        return {}
+        text = state.get("request", "")
+        if not self.read_words or not text:
+            return {}
+        used = state.get("tool_calls", 0)
+        try:
+            reading = await self.gateway.call("load_context", "read_request", {"text": text}, used)
+        except (AgentBudgetError, ToolCallError) as error:  # the rules, applied by search, still read the words
+            logger.warning("reading the request failed, rules only", extra={"error_type": type(error).__name__})
+            return {}
+        inferred = inferred_from(reading, state.get("constraints") or Constraints())
+        return {"inferred": inferred, "tool_calls": used + 1}
 
     # -- routing -----------------------------------------------------------------------------------------------
 
@@ -190,7 +218,7 @@ class _Steps:
         return await self.describe(state, "vision_agent")
 
     async def recommend(self, state: AgentState, step: str) -> dict[str, Any]:
-        constraints = state.get("constraints") or Constraints()
+        constraints = _constraints(state)
         args = {
             "query": _query(state)[: self.max_chars] or "a popular dish",
             "k": RECOMMEND_K,
@@ -207,7 +235,7 @@ class _Steps:
         return await self.recommend(state, "recommender")
 
     async def meal_planner(self, state: AgentState) -> dict[str, Any]:
-        constraints = state.get("constraints") or Constraints()
+        constraints = _constraints(state)
         used = state.get("tool_calls", 0)
         args = {"query": _query(state)[: self.max_chars], "k": MEAL_POOL_K, **constraints.tool_args()}
         if state.get("exclude_ids"):
@@ -238,7 +266,7 @@ class _Steps:
         proposal = state.get("proposal")
         if proposal is None or not proposal.dish_ids:
             return {"stopped": "nothing_found"}
-        constraints = state.get("constraints") or Constraints()
+        constraints = _constraints(state)
         ids = list(proposal.dish_ids)
         dishes = [await self.gateway.call("verify", "get_dish", {"dish_id": i}, 0) for i in ids]
         rejected = {d["item_id"] for d in dishes if _breaks(d, constraints, per_dish=proposal.kind == "dishes")}
@@ -277,10 +305,18 @@ class _Steps:
         return {"verdict": verdict, "repairs": repairs + 1, "exclude_ids": excluded}
 
     async def confirm(self, state: AgentState) -> dict[str, Any]:
+        """Asks the diner. ``True`` approves; ``False`` looks again without these dishes; ``{"inferred": False}``
+        drops what the model read from the words and looks again (A15)."""
         verdict = state.get("verdict") or Verdict()
-        approved = interrupt({"confirm": list(verdict.to_confirm)})
-        if approved is True:
-            return {"verdict": verdict.model_copy(update={"to_confirm": ()})}
+        question: dict[str, Any] = {"confirm": list(verdict.to_confirm)}
+        inferred = state.get("inferred")
+        if inferred is not None and _asks_inferred(state):
+            question["inferred"] = describe(inferred)
+        answer = interrupt(question)
+        if answer is True:
+            return {"verdict": verdict.model_copy(update={"to_confirm": ()}), "inferred_ok": True}
+        if isinstance(answer, dict) and answer.get("inferred") is False and "inferred" in question:
+            return {"verdict": None, "proposal": None, "inferred": None, "stopped": None}
         proposal = state.get("proposal")
         excluded = [*state.get("exclude_ids", []), *(proposal.dish_ids if proposal else ())]
         return {"verdict": None, "proposal": None, "exclude_ids": excluded, "stopped": None}
@@ -298,7 +334,9 @@ class _Steps:
         proposal = state.get("proposal")
         if proposal and proposal.note:
             lines.append(proposal.note)
-        if (state.get("constraints") or Constraints()).exclude_allergens:
+        if inferred := state.get("inferred"):
+            lines.append(f"From your words I also kept to: {'; '.join(describe(inferred))}.")
+        if _constraints(state).exclude_allergens:
             lines.append(ALLERGY_NOTE)
         # Later: an LLM writes this from the same verified lines only.
         return {"answer": "\n".join(lines)}
@@ -357,7 +395,7 @@ def _after_verify(back: str) -> Callable[[AgentState], str]:
             return "respond"
         if verdict.violations:
             return back
-        return "confirm" if verdict.to_confirm else "respond"
+        return "confirm" if verdict.to_confirm or _asks_inferred(state) else "respond"
 
     return route
 
@@ -376,9 +414,14 @@ def build_supervisor_graph(
     max_request_chars: int,
     budgets: Budgets | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    read_words: bool = False,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
-    """The multi-agent graph: a routing supervisor over the vision, recommender and meal-planner steps."""
-    steps = _Steps(router, gateway, budgets or Budgets(), max_request_chars)
+    """The multi-agent graph: a routing supervisor over the vision, recommender and meal-planner steps.
+
+    With ``read_words``, ``read_request`` has a model read the diner's words too, and what it adds beyond the
+    rules is applied and confirmed (A15).
+    """
+    steps = _Steps(router, gateway, budgets or Budgets(), max_request_chars, read_words)
     graph = StateGraph(AgentState)
     graph.add_node("guard_input", steps.guard_input)
     graph.add_node("load_context", steps.load_context)
@@ -412,9 +455,10 @@ def build_single_agent_graph(
     max_request_chars: int,
     budgets: Budgets | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    read_words: bool = False,
 ) -> CompiledStateGraph[Any, Any, Any, Any]:
-    """The baseline for Phase 6: one agent with every read tool, the same guard, verifier, confirm and reply."""
-    steps = _Steps(None, gateway, budgets or Budgets(), max_request_chars)
+    """The baseline for Phase 6: one agent with every read tool, the same guard, reading, verifier, confirm, reply."""
+    steps = _Steps(None, gateway, budgets or Budgets(), max_request_chars, read_words)
 
     async def single_agent(state: AgentState) -> dict[str, Any]:
         update: dict[str, Any] = {}

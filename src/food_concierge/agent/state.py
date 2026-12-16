@@ -29,6 +29,19 @@ Stop = Literal[
 ]
 
 
+_STRICTNESS = (Diet.VEGAN, Diet.VEGETARIAN, Diet.NON_VEGETARIAN)
+
+
+def stricter(a: Diet | None, b: Diet | None) -> Diet | None:
+    """The stricter of two diets; no diet is the loosest."""
+    diets = [d for d in (a, b) if d is not None]
+    return min(diets, key=_STRICTNESS.index) if diets else None
+
+
+def _lowest(*caps: int | None) -> int | None:
+    return min((c for c in caps if c is not None), default=None)
+
+
 @dataclass(frozen=True)
 class Budgets:
     """Per request (architecture §6). The verifier's own tool calls don't count: a budget never skips the check."""
@@ -57,6 +70,18 @@ class Constraints(BaseModel):
     exclude_allergens: tuple[str, ...] = ()
     max_kcal: int | None = Field(default=None, gt=0)
     max_price_inr: int | None = Field(default=None, gt=0)
+
+    def tightened(self, other: Constraints | None) -> Constraints:
+        """Both sets at once: the stricter diet, every allergen, the lower cap. Never looser than either."""
+        if other is None:
+            return self
+        return Constraints(
+            diet=stricter(self.diet, other.diet),
+            eggless=self.eggless or other.eggless,
+            exclude_allergens=tuple(dict.fromkeys((*self.exclude_allergens, *other.exclude_allergens))),
+            max_kcal=_lowest(self.max_kcal, other.max_kcal),
+            max_price_inr=_lowest(self.max_price_inr, other.max_price_inr),
+        )
 
     def tool_args(self) -> dict[str, Any]:
         """Only the constraints that are set, as ``search_dishes`` takes them."""
@@ -90,7 +115,9 @@ class Verdict(BaseModel):
 class AgentState(TypedDict, total=False):
     request: str
     image_base64: str | None
-    constraints: Constraints
+    constraints: Constraints  # what the caller set: the diner's own limits
+    inferred: Constraints | None  # what the model read beyond them; applied, and confirmed at ``confirm`` (A15)
+    inferred_ok: bool  # the diner has confirmed ``inferred``
     diners: int  # how many share a planned meal; 1 when not given
     description: str | None  # the vision agent's words for the photo
     route: Route | None

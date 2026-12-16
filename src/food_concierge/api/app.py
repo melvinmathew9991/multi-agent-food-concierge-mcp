@@ -143,7 +143,7 @@ def create_app(services: Services) -> FastAPI:
         settings.rate_limit_per_min, settings.rate_limit_global_per_min, settings.rate_limit_anonymous_per_min
     )
     if settings.environment == "production" and settings.api_token_agent is None:
-        logger.warning("no API_TOKEN_AGENT set: describe_image can't be called over HTTP")
+        logger.warning("no API_TOKEN_AGENT set: describe_image and read_request can't be called over HTTP")
     app.add_middleware(AccessGate, settings=settings, limiter=limiter)
 
     @app.exception_handler(AppError)

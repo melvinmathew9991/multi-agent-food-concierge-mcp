@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 READ_TOOLS = frozenset({"search_dishes", "find_similar", "get_dish", "check_allergens", "meal_totals"})
 
 ALLOW_LISTS: Mapping[str, frozenset[str]] = {
+    "load_context": frozenset({"read_request"}),  # the model's reading of the words (A15)
     "vision_agent": frozenset({"describe_image"}),  # the only step that may send a photo out
     "recommender": frozenset({"search_dishes", "find_similar", "get_dish"}),
     "meal_planner": frozenset({"search_dishes", "get_dish", "check_allergens", "meal_totals"}),

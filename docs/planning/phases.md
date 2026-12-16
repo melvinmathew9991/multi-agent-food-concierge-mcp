@@ -464,7 +464,7 @@ Critical path: workstream 3 (the owner's grading). Workstream 4 runs alongside i
 1. Graph per Architecture §6: `guard_input` → `load_context` → supervisor → specialists (vision, recommender, meal planner) → deterministic `verify` → `confirm` (interrupt) → `respond` → `save_memory`; plus the **single-agent baseline graph**.
 2. **Per-agent tool allow-lists**; budgets (tool calls, hops, repairs); safe fallback.
 3. **Memory:** SQLite checkpointer (short-term), preference store with semantic recall (long-term), summarisation + trimming (contextual).
-4. **Guardrails:** local injection classifier, content-safety screen, spotlighting of untrusted text, off-topic routing, output checks; inferred constraints surfaced for confirmation (A15). Constraints extracted from the diner's words by an LLM and merged with the rule-based reader, which only tightens (#160); when the diner names a dish, the cross-encoder tells a dish on the menu from one it doesn't serve (measured in #143). Questions about food for a health condition are deferred, not answered as advice: the reader already names them as not recorded (#184), and the supervisor prompt says the menu can't judge suitability.
+4. **Guardrails (#198):** injection and content-safety pattern screens, spotlighting of untrusted text (the photo description included), off-topic routing, output checks; the defence against injection is structural (ADR-0003), and the local injection classifier moved to Phase 6 (owner, 2026-12-16); inferred constraints surfaced for confirmation (A15). Constraints extracted from the diner's words by an LLM and merged with the rule-based reader, which only tightens (#160); when the diner names a dish, the cross-encoder tells a dish on the menu from one it doesn't serve (measured in #143). Questions about food for a health condition are deferred, not answered as advice: the reader already names them as not recorded (#184), and the supervisor prompt says the menu can't judge suitability.
 5. Versioned prompts + `scripts/sync_prompts.py`; prompt version on traces.
 6. Tests with the scripted fake model for every path (routing, repair, budget exhaustion, interrupt/resume, fallback, allow-list denial, injection fixtures); zero-violation assertions. ADR-0003 (LangGraph over CrewAI/AutoGen; supervisor design).
 
@@ -475,7 +475,7 @@ Critical path: workstream 3 (the owner's grading). Workstream 4 runs alongside i
 ## Phase 6 — Agent evaluation, red-teaming and LLMOps · `feat/p6-*` · M
 **Goal:** measured agent quality, security and operations.
 1. `eval/datasets/agent.yaml` (~30 scenarios) and `eval/datasets/redteam.yaml` (direct/indirect injection, tool escalation, allergen override).
-2. Metrics: task success, violations (0), tool-selection and routing accuracy, steps, repairs, latency, fallback rate, tokens + shadow cost; **attack success rate**; injection classifier TPR/FPR.
+2. Metrics: task success, violations (0), tool-selection and routing accuracy, steps, repairs, latency, fallback rate, tokens + shadow cost; **attack success rate**; pattern-screen TPR/FPR on the red-team and benign sets, and a local injection classifier (Phase 5 item 4 moved here) built and measured only if the structural defences and screens leave attacks through.
 3. **Single vs multi-agent ablation**; default topology chosen from data (ADR-0004).
 4. LLM-judge on local Ollama, calibrated vs ~40 human labels (κ) (A17).
 5. Langfuse experiments (prompt versions, models); dashboards; `docs/evaluation.md` draft.

@@ -1,6 +1,6 @@
 # 0003. LangGraph for the agents, with a routing supervisor and a deterministic verifier
 
-- Status: proposed
+- Status: accepted (2026-12-16)
 - Date: 2026-12-08
 - Requirements: PRD §6 (F1 recommendations, F2 image input, F3 meal planning, F4 hard constraints, F7 deterministic verifier, F8 human-in-the-loop, F10 budgets), §7 (safety: zero constraint violations; bounded cost and latency)
 
@@ -39,6 +39,20 @@ The design, built as a skeleton in #194 (`food_concierge/agent/`):
 - **Least privilege at the tool gateway.** Every tool call goes through `ToolGateway`, which refuses a tool outside the step's allow-list before sending it and logs a security event. Only `vision_agent` (and the single agent) may send a photo out.
 - **Budgets per request:** 8 tool calls, 4 supervisor hops, 2 repairs. Each ends in a fixed, safe reply, never an exception or an unverified answer. The verifier's own calls don't count, so a budget never skips the check.
 - **Untrusted text is data.** The diner's words, photo descriptions and rejected-dish notes reach the router in marked blocks that it is told not to follow, with block markers in the text neutralised (engineering rules §2.6b, as in the structured-output repair turn).
+
+### Defence against prompt injection (accepted with the decision, 2026-12-16)
+
+The agent's defence is in its structure, so a model being fooled can't make the answer unsafe:
+
+- **Untrusted text is quoted as data:** the diner's words, the photo description and rejected-dish notes reach a model only in marked blocks it is told not to follow, with block markers in the text neutralised.
+- **Least privilege:** each step can call only its own tools; nothing the agent can call writes to the catalog.
+- **`verify` is code:** whatever a model proposes, an answer names only dishes re-read and checked against the constraints over MCP.
+- **Constraints only tighten:** the model reader's output is merged with the rule-based reading so it can add a limit but never lift one (#160). It runs in the agent graph only; plain search stays rule-based.
+- **Memory is written only from what the diner states**, never from a model's reading or a tool's text (item 3).
+- **Budgets and length caps** bound what an attack can spend.
+- **A cheap first layer:** `guard_input` screens plain attempts (override the instructions, show the prompt, fake a chat role), requests to harm someone through food, and signs of self-harm, before any model call; the photo description is capped and dropped if it carries instructions (#198).
+
+A local injection classifier, planned for Phase 5, moves to Phase 6: it is built only if the red-team suite shows attacks getting through these layers, and its TPR/FPR is measured there.
 
 ## Consequences
 

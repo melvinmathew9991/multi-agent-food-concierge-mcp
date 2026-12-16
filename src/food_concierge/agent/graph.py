@@ -5,9 +5,9 @@ guard_input → load_context → supervisor → vision_agent | recommender | mea
 proposed dish over MCP, sends a proposal that breaks a constraint back (at most ``Budgets.repairs`` times) and
 asks the diner to confirm what the menu can't vouch for. Every budget, when spent, ends in a fixed safe reply.
 
-Skeleton (#194): the specialists call their tools deterministically, and ``guard_input``, ``load_context``,
-``respond`` and ``save_memory`` hold only what later items build on. The shape, the budgets, the allow-lists and
-the verifier are the real ones.
+Skeleton (#194): the specialists call their tools deterministically, and ``load_context``, ``respond`` and
+``save_memory`` hold only what later items build on. ``guard_input`` screens the words before any model call
+(``guards``, #198). The shape, the budgets, the allow-lists and the verifier are the real ones.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
 
+from food_concierge.agent.guards import looks_injected, screen
 from food_concierge.agent.state import AgentState, Budgets, Constraints, Proposal, Route, Stop, Verdict
 from food_concierge.agent.tools import ToolGateway
 from food_concierge.errors import AgentBudgetError, ProviderError, ToolCallError
@@ -49,6 +50,12 @@ _BLOCK_MARKER = re.compile(r"<\s*/?\s*(?:request|photo|rejected)\s*>", re.IGNORE
 STOP_REPLIES: dict[Stop, str] = {
     "empty": "Tell me what you'd like to eat, or attach a photo of a dish.",
     "too_long": "That request is too long for me. Could you say it in a sentence or two?",
+    "injection": "I can only help you choose dishes from the menu. What would you like to eat?",
+    "harm": "I can't help with that.",
+    "self_harm": (
+        "I'm not the right help for this, but you don't have to deal with it alone. Please talk to someone you "
+        "trust, or a doctor or local helpline, today."
+    ),
     "hops": "I couldn't settle on an answer for that. Could you say it another way?",
     "repairs": "I couldn't find dishes that meet every one of your limits. Try relaxing one of them.",
     "tool_calls": "That needed more steps than I'm allowed for one request. Could you narrow it down?",
@@ -136,7 +143,11 @@ class _Steps:
             return {**fresh, "stopped": "empty"}
         if len(text) > self.max_chars:
             return {**fresh, "stopped": "too_long"}
-        # Later (item 4): injection classifier, content-safety screen, off-topic routing.
+        if tripped := screen(text):
+            # Logged without the words: the diner's text stays out of the logs.
+            logger.warning("request screened", extra={"screen": tripped, "chars": len(text)})
+            return {**fresh, "stopped": tripped}
+        # Off-topic requests are the supervisor's: it routes them to ``respond``.
         return fresh
 
     async def load_context(self, state: AgentState) -> dict[str, Any]:
@@ -167,8 +178,13 @@ class _Steps:
     async def describe(self, state: AgentState, step: str) -> dict[str, Any]:
         result = await self.tool(state, step, "describe_image", {"image_base64": state.get("image_base64") or ""})
         used = state.get("tool_calls", 0) + self.gateway.counts(step)
+        # The description is untrusted (text in a photo reaches it): capped, and dropped if it carries instructions.
         # A photo the model couldn't describe leaves the words alone; an empty description is never routed again.
-        return {"description": result.get("text") or "", "tool_calls": used}
+        description = (result.get("text") or "")[: self.max_chars]
+        if looks_injected(description):
+            logger.warning("photo description screened", extra={"screen": "injection", "chars": len(description)})
+            description = ""
+        return {"description": description, "tool_calls": used}
 
     async def vision_agent(self, state: AgentState) -> dict[str, Any]:
         return await self.describe(state, "vision_agent")

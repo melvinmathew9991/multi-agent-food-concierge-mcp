@@ -20,7 +20,7 @@
 | Vector search | FAISS `IndexIDMap2(IndexFlatIP)` + **BM25** + hybrid RRF + **cross-encoder reranker**; **Qdrant** (in memory, loaded from the saved vectors) as a benchmarked alternative backend | FAISS is in the brief; the lexical baseline is required by the audit; the reranker and Qdrant are adopted only on evidence |
 | Metadata / state | SQLite (catalog, allergens, LangGraph checkpoints, preference store, cache) | Zero-cost, file-based, rebuildable |
 | LLMOps | **Langfuse** (free Hobby cloud for the demo; self-host via Docker locally) | Traces, prompt registry, datasets, experiments, scores; durable storage off the ephemeral host |
-| Guardrails | Local injection classifier (ONNX) + spotlighting + content-safety model + deterministic verifier | Defence in depth; nothing safety-critical depends on the LLM |
+| Guardrails | Structural defences (spotlighting, allow-lists, deterministic verifier, tighten-only constraint reading) + pattern screens; local injection classifier and content-safety model only if Phase 6 red-teaming needs them (ADR-0003) | Defence in depth; nothing safety-critical depends on the LLM |
 | Access control | Scoped bearer tokens (`public` / `agent` / `admin`) on MCP, A2A and API; per-agent tool allow-lists | Least privilege for tools and agents |
 | Serving | FastAPI (SSE streaming) + Streamlit client | Typed API; thin UI |
 | Hosting | **Hugging Face Spaces** (Docker: API + MCP) + **Streamlit Community Cloud** (UI) | Free, no card |
@@ -137,7 +137,7 @@ stateDiagram-v2
 
 | Node / agent | Kind | Tools (allow-list, via MCP) | Notes |
 |---|---|---|---|
-| `guard_input` | deterministic + classifiers | none | size limits, injection classifier, content-safety screen, off-topic routing |
+| `guard_input` | deterministic | none | size limits, injection and content-safety pattern screens (`agent/guards.py`); off-topic requests go to the supervisor's `respond` route |
 | `load_context` | deterministic | none | load thread state, recall stated preferences (semantic), summarise/trim long threads |
 | `supervisor` | LLM router | none | structured `Route` output (Pydantic); routes to one specialist at a time; bounded hops |
 | `vision_agent` | LLM (vision) | `describe_image` | the only agent allowed to use the vision tool |
@@ -284,7 +284,7 @@ Tasks retry only on transient failures. Unchanged inputs are skipped by explicit
 
 | Layer | Control |
 |---|---|
-| Input | size/type limits; **injection classifier** (local ONNX model; candidate chosen for licence and size at implementation); **content-safety** screen (Llama Guard-class); off-topic routing |
+| Input | size/type limits; **injection** and **content-safety** pattern screens before any model call (harm through food refused; self-harm gets a kind reply that points to a person); off-topic routing. A local injection classifier (ONNX) and a Llama Guard-class safety model are Phase 6 options, built if the red-team suite shows the structural defences aren't enough (ADR-0003) |
 | Untrusted text | "Spotlighting": catalog text, tool outputs and image descriptions are wrapped in marked data blocks, and system prompts state that data blocks carry no instructions |
 | Tools | per-agent allow-lists; MCP/A2A **scoped tokens** (`public`, also what a request without a token gets: search and read resources; `agent`: + `describe_image` and agent runs; `admin`: ingestion flows); rate limits per token and global |
 | Output | deterministic verifier; numeric-claim check; allergen disclaimer; AI-interaction disclosure |

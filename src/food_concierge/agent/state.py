@@ -15,7 +15,18 @@ from food_concierge.ingestion.taxonomy import Diet
 
 Step = Literal["vision_agent", "recommender", "meal_planner", "respond"]
 # Why a request ended before a verified answer: each gets a safe, fixed reply.
-Stop = Literal["empty", "too_long", "hops", "repairs", "tool_calls", "tool_error", "nothing_found"]
+Stop = Literal[
+    "empty",
+    "too_long",
+    "injection",  # the screens in ``guards``
+    "harm",
+    "self_harm",
+    "hops",
+    "repairs",
+    "tool_calls",
+    "tool_error",
+    "nothing_found",
+]
 
 
 @dataclass(frozen=True)
